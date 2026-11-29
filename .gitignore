@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.tmp/
+*.log
+*.tsbuildinfo
+
+# native bridge build output
+native/bridge/bin/
+native/bridge/obj/
+
+# bridge copied into the Claude Code plugin folder at build time
+integrations/claude-code/plugin/bin/*
+!integrations/claude-code/plugin/bin/.gitkeep
+
+# Stream Deck plugin build output
+plugin/*.sdPlugin/bin/
+plugin/*.sdPlugin/logs/
+plugin/*.sdPlugin/imgs/
+plugin/*.sdPlugin/profiles/
+*.streamDeckPlugin

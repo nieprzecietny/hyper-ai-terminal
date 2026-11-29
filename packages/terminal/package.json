@@ -1,0 +1,18 @@
+{
+	"name": "@hat/terminal",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"main": "./src/index.ts",
+	"types": "./src/index.ts",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit -p .",
+		"build": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../native/bridge/build.ps1"
+	},
+	"dependencies": {
+		"@hat/protocol": "*"
+	}
+}

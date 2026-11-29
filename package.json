@@ -1,0 +1,31 @@
+{
+	"name": "hyper-ai-terminal",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Stream Deck + control surface for AI coding agents in Windows Terminal",
+	"license": "Apache-2.0",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/nieprzecietny/hyper-ai-terminal.git"
+	},
+	"type": "module",
+	"workspaces": [
+		"packages/*",
+		"plugin"
+	],
+	"scripts": {
+		"typecheck": "npm run typecheck --workspaces --if-present",
+		"test": "vitest run",
+		"build": "npm run build --workspaces --if-present"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.11",
+		"esbuild": "^0.28.2",
+		"tsx": "^4.23.15",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	}
+}

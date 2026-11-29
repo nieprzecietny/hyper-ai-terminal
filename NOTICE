@@ -1,0 +1,19 @@
+Hyper AI Terminal
+Copyright 2026 The Hyper AI Terminal contributors
+
+Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+Third-party software included in this repository:
+
+- sdpi-components v4.0.1
+  File: plugin/com.hyperai.terminal.sdPlugin/ui/sdpi-components.js
+  Copyright Corsair Memory Inc. and other contributors.
+  https://sdpi-components.dev (see the project page for its license)
+
+- Lit, bundled inside sdpi-components
+  Copyright 2019 Google LLC. SPDX-License-Identifier: BSD-3-Clause.
+  https://lit.dev/
+
+Trademarks: "Stream Deck" and "Elgato" are trademarks of Corsair Memory, Inc.
+"Claude" and "Claude Code" are trademarks of Anthropic, PBC. This project is
+independent. It is not affiliated with, endorsed by, or sponsored by either company.

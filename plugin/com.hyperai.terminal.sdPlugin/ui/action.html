@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ws://127.0.0.1:* ws://localhost:*" />
+		<title>Hyper AI Terminal</title>
+		<script src="sdpi-components.js"></script>
+		<link rel="stylesheet" href="pi.css" />
+	</head>
+	<body>
+		<!-- Status: filled by pi.js with textContent only (session text is untrusted). -->
+		<div id="status" class="status" hidden>
+			<div><span class="k">Hub</span> <span id="status-hub">…</span></div>
+			<div id="status-target-row" hidden><span class="k">Acts on</span> <span id="status-target"></span></div>
+			<ol id="status-sessions" class="sessions"></ol>
+		</div>
+
+		<!-- session-slot -->
+		<sdpi-item label="Session" data-actions="session-slot">
+			<sdpi-select setting="slot">
+				<option value="auto">Automatic (by key position)</option>
+				<option value="1">Slot 1</option>
+				<option value="2">Slot 2</option>
+				<option value="3">Slot 3</option>
+				<option value="4">Slot 4</option>
+				<option value="5">Slot 5</option>
+				<option value="6">Slot 6</option>
+				<option value="7">Slot 7</option>
+				<option value="8">Slot 8</option>
+				<option value="9">Slot 9</option>
+				<option value="10">Slot 10</option>
+				<option value="11">Slot 11</option>
+				<option value="12">Slot 12</option>
+				<option value="13">Slot 13</option>
+				<option value="14">Slot 14</option>
+				<option value="15">Slot 15</option>
+				<option value="16">Slot 16</option>
+			</sdpi-select>
+		</sdpi-item>
+
+		<!-- target, for every action that acts on a session -->
+		<sdpi-item label="Target" data-actions="approve deny interrupt push-to-talk cycle-mode send-prompt send-keys usage answer-dial activity-dial">
+			<sdpi-select setting="target">
+				<option value="selected">Selected session</option>
+				<option value="attention">Next session that needs me</option>
+				<option value="slot">Fixed slot</option>
+			</sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Slot" data-actions="approve deny interrupt push-to-talk cycle-mode send-prompt send-keys usage answer-dial activity-dial" data-when-target="slot">
+			<sdpi-select setting="targetSlot">
+				<option value="1">Slot 1</option>
+				<option value="2">Slot 2</option>
+				<option value="3">Slot 3</option>
+				<option value="4">Slot 4</option>
+				<option value="5">Slot 5</option>
+				<option value="6">Slot 6</option>
+				<option value="7">Slot 7</option>
+				<option value="8">Slot 8</option>
+			</sdpi-select>
+		</sdpi-item>
+
+		<!-- approve -->
+		<sdpi-item label="Scope" data-actions="approve">
+			<sdpi-radio setting="scope" columns="1">
+				<option value="once">Allow once</option>
+				<option value="session">Allow for the session (when offered)</option>
+			</sdpi-radio>
+		</sdpi-item>
+
+		<!-- push-to-talk -->
+		<sdpi-item label="Key" data-actions="push-to-talk">
+			<sdpi-select setting="mode">
+				<option value="hold">Hold to talk</option>
+				<option value="toggle">Press to start, press to stop</option>
+			</sdpi-select>
+		</sdpi-item>
+
+		<!-- send-prompt / send-keys / new-session -->
+		<sdpi-item label="Label" data-actions="send-prompt send-keys new-session">
+			<sdpi-textfield setting="label" maxlength="40"></sdpi-textfield>
+		</sdpi-item>
+		<sdpi-item label="Prompt" data-actions="send-prompt">
+			<sdpi-textarea setting="text" rows="4" maxlength="4000"></sdpi-textarea>
+		</sdpi-item>
+		<sdpi-item label="Submit" data-actions="send-prompt">
+			<sdpi-checkbox setting="submit" label="Press Enter after typing"></sdpi-checkbox>
+		</sdpi-item>
+		<sdpi-item label="Keys" data-actions="send-keys">
+			<sdpi-textfield setting="keys" placeholder="e.g. esc  or  shift+tab, enter"></sdpi-textfield>
+		</sdpi-item>
+		<sdpi-item label="Icon" data-actions="send-prompt send-keys">
+			<sdpi-select setting="icon">
+				<option value="">None</option>
+				<option value="play">Play</option>
+				<option value="stop">Stop</option>
+				<option value="check">Check</option>
+				<option value="cross">Cross</option>
+				<option value="bolt">Bolt</option>
+				<option value="broom">Broom</option>
+				<option value="compress">Compress</option>
+				<option value="terminal">Terminal</option>
+				<option value="list">List</option>
+				<option value="chat">Chat</option>
+				<option value="rewind">Rewind</option>
+				<option value="question">Question</option>
+				<option value="sparkles">Sparkles</option>
+				<option value="keyboard">Keyboard</option>
+				<option value="eye">Eye</option>
+				<option value="gear">Gear</option>
+			</sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Command" data-actions="new-session">
+			<sdpi-textfield setting="command" placeholder="default (plugin settings)"></sdpi-textfield>
+		</sdpi-item>
+		<sdpi-item label="Folder" data-actions="new-session">
+			<sdpi-textfield setting="cwd" placeholder="default (plugin settings)"></sdpi-textfield>
+		</sdpi-item>
+		<sdpi-item label="Open in" data-actions="new-session">
+			<sdpi-select setting="placement">
+				<option value="default">Default (plugin settings)</option>
+				<option value="tab">New tab</option>
+				<option value="window">New window</option>
+			</sdpi-select>
+		</sdpi-item>
+
+		<!-- terminal-nav -->
+		<sdpi-item label="Direction" data-actions="terminal-nav">
+			<sdpi-select setting="direction">
+				<option value="tab-next">Next tab</option>
+				<option value="tab-prev">Previous tab</option>
+				<option value="window-next">Next window</option>
+				<option value="window-prev">Previous window</option>
+			</sdpi-select>
+		</sdpi-item>
+
+		<!-- Plugin-wide settings, shared by every action -->
+		<details class="globals">
+			<summary>Plugin settings (all keys)</summary>
+			<sdpi-item label="Animation">
+				<sdpi-select setting="motion" global>
+					<option value="full">Full</option>
+					<option value="reduced">Reduced</option>
+					<option value="off">Off</option>
+				</sdpi-select>
+			</sdpi-item>
+			<sdpi-item label="Intensity">
+				<sdpi-select setting="intensity" global>
+					<option value="calm">Calm</option>
+					<option value="normal">Normal</option>
+					<option value="intense">Intense</option>
+				</sdpi-select>
+			</sdpi-item>
+			<sdpi-item label="Selecting">
+				<sdpi-checkbox setting="focusOnSelect" global label="Also focus the terminal"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="Follow">
+				<sdpi-checkbox setting="selectFollowsAttention" global label="Select a session when it starts waiting"></sdpi-checkbox>
+			</sdpi-item>
+			<sdpi-item label="Your turn for">
+				<sdpi-select setting="attentionTimeoutSec" global>
+					<option value="10">10 seconds</option>
+					<option value="30">30 seconds</option>
+					<option value="60">1 minute</option>
+					<option value="300">5 minutes</option>
+					<option value="0">Until acknowledged</option>
+				</sdpi-select>
+			</sdpi-item>
+
+			<sdpi-item label="Dictation">
+				<sdpi-select setting="voiceProvider" global>
+					<option value="agent-native">Claude Code voice (/voice)</option>
+					<option value="windows-voice-typing">Windows voice typing (Win+H)</option>
+					<option value="hotkey">Custom hotkey</option>
+				</sdpi-select>
+			</sdpi-item>
+			<sdpi-item label="Voice key">
+				<sdpi-textfield setting="voiceNativeKey" global placeholder="space"></sdpi-textfield>
+			</sdpi-item>
+			<sdpi-item label="Voice key mode">
+				<sdpi-select setting="voiceNativeMode" global>
+					<option value="hold">Repeat while held</option>
+					<option value="tap">Press to start and to stop</option>
+				</sdpi-select>
+			</sdpi-item>
+			<sdpi-item label="Hotkey">
+				<sdpi-textfield setting="voiceHotkey" global placeholder="win+h"></sdpi-textfield>
+			</sdpi-item>
+			<sdpi-item label="Hotkey mode">
+				<sdpi-select setting="voiceHotkeyMode" global>
+					<option value="tap">Tap</option>
+					<option value="hold">Hold</option>
+				</sdpi-select>
+			</sdpi-item>
+
+			<sdpi-item label="New session">
+				<sdpi-textfield setting="newSessionCommand" global placeholder="claude"></sdpi-textfield>
+			</sdpi-item>
+			<sdpi-item label="Folder">
+				<sdpi-textfield setting="newSessionCwd" global placeholder="terminal default"></sdpi-textfield>
+			</sdpi-item>
+			<sdpi-item label="Open in">
+				<sdpi-select setting="newSessionPlacement" global>
+					<option value="tab">New tab</option>
+					<option value="window">New window</option>
+				</sdpi-select>
+			</sdpi-item>
+			<sdpi-item label="WT profile">
+				<sdpi-textfield setting="newSessionProfile" global placeholder="default profile"></sdpi-textfield>
+			</sdpi-item>
+		</details>
+
+		<script src="pi.js"></script>
+	</body>
+</html>

@@ -1,0 +1,193 @@
+# Hyper AI Terminal
+
+A Stream Deck + control surface for Claude Code sessions running in Windows Terminal.
+
+- Every session on a key: what it is doing, for how long, with which tool.
+- Keys and the touch strip animate when a session needs you: a permission prompt, a
+  question, a finished turn, an error.
+- Jump to a session's terminal window and tab; move between tabs and windows with a dial.
+- Answer from the deck: approve, deny, interrupt, pick an option with a dial, change the
+  permission mode, send a canned prompt or key chord.
+- Push-to-talk into the session you choose.
+
+Everything runs locally. Nothing is uploaded anywhere.
+
+![A session waiting for a permission answer: its key is amber, Approve and Deny are lit, and an amber band runs across the touch strip](docs/images/device-permission.png)
+
+*Rendered mock-up of the default layout while one session waits for a permission answer.*
+
+This is an independent project. It is not affiliated with Anthropic or Elgato.
+
+## Requirements
+
+- Windows 10 or 11, Windows Terminal, a Stream Deck + with Stream Deck 7.1 or newer
+- Claude Code 2.1 or newer
+- To build: Node.js 24+, the .NET SDK (the bridge targets .NET Framework 4.8, which Windows already has)
+
+## Important: run your terminals as a normal user
+
+Stream Deck runs as a normal (non-elevated) program. Windows does not let a normal program
+type into, read the tabs of, or list the sessions of a terminal that runs **as Administrator**.
+
+| Terminal runs | Stream Deck runs | What works |
+| --- | --- | --- |
+| normal | normal | Everything |
+| as Administrator | normal | Display only: sessions, state and attention animations. No approve/deny/typing, no tab switching, no voice. |
+| as Administrator | as Administrator | Everything, but every Stream Deck plugin then runs elevated. Not recommended. |
+
+So: start Windows Terminal without "Run as administrator" for the sessions you want to
+control. Sessions that keep running in an elevated terminal still show up on the deck; a
+key press on them fails with "runs elevated".
+
+The same rule applies to bringing a window forward. While a window that runs as
+Administrator is in front, Windows does not let a normal program take the focus away from
+it, so a slot key cannot switch to another terminal at that moment. The key then shows a
+warning and the log says why. With a non-elevated window in front, switching works.
+
+## Install
+
+From an ordinary PowerShell window in this folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+It builds everything, links the plugin into the Stream Deck app, and installs the Claude
+Code hooks as a plugin folder at `~/.claude/skills/hyper-ai-terminal`. Flags: `-SkipBuild`,
+`-SkipStreamDeck`, `-SkipClaude`, `-WithStatusLine` (adds context window, cost and rate
+limit data to the deck by routing Claude Code's status line through the bridge; your
+existing status line keeps working).
+
+Two things to know:
+
+1. **Developer mode.** Stream Deck accepts the command that starts or restarts a plugin
+   only in developer mode, and otherwise looks for new plugins only when the app itself
+   starts. The script therefore turns developer mode on (`npx streamdeck dev`; undo with
+   `npx streamdeck dev --disable`). With developer mode off, restarting the Stream Deck app
+   is the way to load a newly linked plugin (not verified).
+2. **Profiles.** Stream Deck installs bundled profiles automatically only for packaged
+   plugins. For a linked plugin, double-click
+   `plugin\com.hyperai.terminal.sdPlugin\profiles\Claude Deck.streamDeckProfile`
+   (and `Claude Focus.streamDeckProfile` if you want the single-session layout).
+
+Claude Code sessions started after the install report live events. Sessions that were
+already running show coarse state until you restart them or run `/reload-plugins` in them.
+
+Uninstall: `powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1`. It removes the
+hooks folder and the Stream Deck link. Imported profiles stay in Stream Deck until you
+delete them there.
+
+## The default layout
+
+"Claude Deck", page 1:
+
+```
+[ Slot 1 ] [ Slot 2 ] [ Slot 3 ] [ Slot 4 ]     one session per key
+[ Approve] [  Deny  ] [  Stop  ] [  Talk  ]     act on the selected session
+( Session )( Tabs   )( Answer )( Activity )     dials and touch strip
+```
+
+Page 2 (swipe the touch strip): Next waiting, New session, Mode, Overview, and three prompt
+keys (`continue`, `/compact`, `/clear`) plus a Transcript key.
+
+| Control | What it does |
+| --- | --- |
+| Slot key | Press: select the session and bring its terminal tab to the front. Hold: bring it to the front without selecting. |
+| Approve / Deny | Answer the dialog of the selected session. Lit only while a dialog is open. |
+| Stop | Interrupt the running turn. Lit only while the session is working. |
+| Talk | Hold to dictate into the selected session. |
+| Session dial | Turn: move the selection. Push or touch: focus that terminal. Long touch: jump to the next session that waits. |
+| Tabs dial | Turn: previous/next tab. Push: next terminal window. |
+| Answer dial | Turn: move Up/Down in a dialog (pushed + turn: Left/Right). Push: Enter. Long touch: Esc. |
+| Activity dial | Turn: scroll. Push: toggle the transcript view. The strip shows what the session is doing. |
+
+What the animations mean:
+
+| Look | Meaning |
+| --- | --- |
+| Dim ring | Idle |
+| Cyan rotating arc, tool name, clock | Working |
+| Solid amber blink, shield; amber tape running across the strip | Waiting for a permission answer |
+| Violet pulse, question mark | The agent asked you something (question or plan) |
+| Green disc with a check, breathing | Turn finished, your move |
+| Red double flash | The turn failed |
+| White outline | Selected |
+
+Every action is also in the Stream Deck action list under "Hyper AI Terminal", so you can
+build your own layout. Each action has settings (which session it targets: the selected
+one, the one waiting longest, or a fixed slot; prompt text; key chords). Plugin-wide
+settings are at the bottom of any action's settings panel: motion and intensity of
+animations, whether selecting also focuses the terminal, voice, the new-session command.
+
+## Voice
+
+Three ways, chosen in the plugin settings:
+
+- **Claude Code dictation** (default). Enable it once in Claude Code with `/voice hold` (or
+  `/voice tap`), then hold the Talk key. The deck presses Claude Code's push-to-talk key
+  inside that session, so it works without the terminal being in front. Needs a claude.ai
+  sign-in. If you rebind `voice:pushToTalk`, set the same key in the plugin settings.
+- **Windows voice typing**: the deck focuses the session and presses Win+H.
+- **Hotkey**: the deck focuses the session and presses or holds a chord of your choice
+  (for third-party dictation tools; modifier-only chords such as `ctrl+win` are allowed).
+
+## When something looks wrong
+
+- Plugin log: `plugin\com.hyperai.terminal.sdPlugin\logs\com.hyperai.terminal.0.log`.
+  A healthy start says `hub, terminal bridge and renderer are running`. Each change in the
+  mix of sessions adds one line such as
+  `sessions: 2 (working 1, idle 1); with live events: 2; waiting on user: 0; ingest listening, terminal ok`.
+- Stream Deck's own log: `%APPDATA%\Elgato\StreamDeck\logs\StreamDeck.log`.
+- Hooks: `npx tsx packages/hub/src/cli.ts integration status`, and `claude plugin list`
+  should show `hyper-ai-terminal@skills-dir`.
+- A key shows a warning triangle: the command could not be applied. The log line says why
+  (`no-session`, `wrong-phase`, or the terminal runs elevated).
+- See it move without a real session: the simulator feeds fake sessions to the deck.
+  `npx tsx packages/hub/src/cli.ts simulate demo --default-pipe --duration 120`
+
+## How it works
+
+Claude Code hooks run a tiny native program (`hat-bridge.exe emit`) that forwards each event
+over a local named pipe to a hub inside the Stream Deck plugin. The hub keeps the state of
+every session. When you press a key, the hub translates it into key presses and a second
+instance of the bridge (`hat-bridge.exe serve`) writes them into that session's console, or
+brings its window and tab forward.
+
+`docs/ARCHITECTURE.md` has the full design, including how to add support for another agent:
+one `AgentAdapter` implementation, nothing else changes.
+
+## Development
+
+```powershell
+npm install
+npx vitest run                         # all unit tests
+npm run typecheck
+npm run build:strict -w @hat/plugin    # bundle + streamdeck validate
+npm run preview -w @hat/render         # PNG contact sheets and a browser gallery of every key and strip state
+npx tsx packages/hub/src/cli.ts monitor   # a hub in the terminal, without Stream Deck (set HAT_PIPE first)
+```
+
+Live tests that open their own terminal windows run only with `HAT_LIVE=1`.
+
+| Path | What |
+| --- | --- |
+| `packages/protocol` | The contract: session model, events, adapter, hub, terminal and render interfaces |
+| `packages/hub` | Hub, Claude Code adapter, simulator, hook installer |
+| `packages/terminal`, `native/bridge` | Terminal control and `hat-bridge.exe` (C#) |
+| `packages/render` | Key and touch strip graphics |
+| `plugin` | The Stream Deck plugin, property inspector, bundled profiles |
+| `integrations/claude-code` | The Claude Code plugin folder with the hooks |
+
+## Contributing
+
+This project was built by AI agents directed by a person, and contributions made the same
+way are welcome: if you build things by talking to Claude Code, Codex or a similar agent,
+come and add to it. A Codex adapter, layouts for other Stream Deck models, more terminals
+and a local voice provider are all open. `CONTRIBUTING.md` has the list and the ground
+rules; `AGENTS.md` is what your agent should read first.
+
+Po polsku też można: zgłoszenia i pull requesty po polsku są mile widziane.
+
+## License
+
+Apache License 2.0. See `LICENSE` and `NOTICE`.

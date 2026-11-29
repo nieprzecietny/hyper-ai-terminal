@@ -1,0 +1,386 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+	"UUID": "com.hyperai.terminal",
+	"Name": "Hyper AI Terminal",
+	"Version": "0.1.0.0",
+	"Author": "Hyper AI Terminal",
+	"Description": "Stream Deck + control surface for Claude Code sessions running in Windows Terminal.",
+	"Icon": "imgs/plugin/marketplace",
+	"Category": "Hyper AI Terminal",
+	"CategoryIcon": "imgs/plugin/category",
+	"CodePath": "bin/plugin.js",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		}
+	],
+	"Nodejs": {
+		"Version": "24"
+	},
+	"PropertyInspectorPath": "ui/action.html",
+	"Actions": [
+		{
+			"UUID": "com.hyperai.terminal.session-slot",
+			"Name": "Session Slot",
+			"Tooltip": "One session: phase, elapsed time, tool. Press selects and focuses it; hold focuses without selecting.",
+			"Icon": "imgs/actions/session-slot/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/session-slot/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.next-attention",
+			"Name": "Next Waiting",
+			"Tooltip": "Selects and focuses the next session that needs you. Shows how many are waiting.",
+			"Icon": "imgs/actions/next-attention/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/next-attention/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": true,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.approve",
+			"Name": "Approve",
+			"Tooltip": "Confirms the pending permission dialog of the target session (once or for the session).",
+			"Icon": "imgs/actions/approve/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/approve/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": true,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.deny",
+			"Name": "Deny",
+			"Tooltip": "Declines the pending dialog of the target session.",
+			"Icon": "imgs/actions/deny/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/deny/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": true,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.interrupt",
+			"Name": "Interrupt",
+			"Tooltip": "Interrupts the running turn of the target session.",
+			"Icon": "imgs/actions/interrupt/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/interrupt/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": true,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.push-to-talk",
+			"Name": "Push to Talk",
+			"Tooltip": "Hold (or toggle) to dictate into the target session.",
+			"Icon": "imgs/actions/push-to-talk/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/push-to-talk/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.cycle-mode",
+			"Name": "Permission Mode",
+			"Tooltip": "Cycles the permission mode of the target session and shows the current mode.",
+			"Icon": "imgs/actions/cycle-mode/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/cycle-mode/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": true,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.send-prompt",
+			"Name": "Send Prompt",
+			"Tooltip": "Types a configured prompt into the target session, optionally submitting it.",
+			"Icon": "imgs/actions/send-prompt/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/send-prompt/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": true,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.send-keys",
+			"Name": "Send Keys",
+			"Tooltip": "Sends a configured key chord sequence to the target session.",
+			"Icon": "imgs/actions/send-keys/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/send-keys/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": true,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.new-session",
+			"Name": "New Session",
+			"Tooltip": "Opens a new Windows Terminal tab or window running the agent.",
+			"Icon": "imgs/actions/new-session/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/new-session/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": true,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.terminal-nav",
+			"Name": "Terminal Navigation",
+			"Tooltip": "Moves to the previous or next terminal tab or window.",
+			"Icon": "imgs/actions/terminal-nav/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/terminal-nav/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": true,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.overview",
+			"Name": "Overview",
+			"Tooltip": "Every session as a state dot. Press selects the next session.",
+			"Icon": "imgs/actions/overview/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/overview/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.usage",
+			"Name": "Usage",
+			"Tooltip": "Context window, cost and rate limits of the target session when known.",
+			"Icon": "imgs/actions/usage/icon",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/usage/key",
+					"ShowTitle": false
+				}
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.session-dial",
+			"Name": "Session Dial",
+			"Tooltip": "Selected session card. Rotate to move the selection, push or touch to focus it.",
+			"Icon": "imgs/actions/session-dial/icon",
+			"Controllers": [
+				"Encoder"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/session-dial/encoder",
+					"ShowTitle": false
+				}
+			],
+			"Encoder": {
+				"layout": "layouts/segment.json",
+				"Icon": "imgs/actions/session-dial/encoder",
+				"TriggerDescription": {
+					"Rotate": "Select session",
+					"Push": "Focus session",
+					"Touch": "Focus session",
+					"LongTouch": "Next waiting"
+				}
+			},
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.terminal-dial",
+			"Name": "Terminal Dial",
+			"Tooltip": "Windows Terminal windows and tabs. Rotate to switch tabs, push for the next window.",
+			"Icon": "imgs/actions/terminal-dial/icon",
+			"Controllers": [
+				"Encoder"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/terminal-dial/encoder",
+					"ShowTitle": false
+				}
+			],
+			"Encoder": {
+				"layout": "layouts/segment.json",
+				"Icon": "imgs/actions/terminal-dial/encoder",
+				"TriggerDescription": {
+					"Rotate": "Previous / next tab",
+					"Push": "Next window",
+					"Touch": "Focus window"
+				}
+			},
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.answer-dial",
+			"Name": "Answer Dial",
+			"Tooltip": "The pending dialog of the target session: rotate through options, push to confirm.",
+			"Icon": "imgs/actions/answer-dial/icon",
+			"Controllers": [
+				"Encoder"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/answer-dial/encoder",
+					"ShowTitle": false
+				}
+			],
+			"Encoder": {
+				"layout": "layouts/segment.json",
+				"Icon": "imgs/actions/answer-dial/encoder",
+				"TriggerDescription": {
+					"Rotate": "Up / Down (pressed: Left / Right)",
+					"Push": "Confirm (Enter)",
+					"LongTouch": "Cancel (Esc)"
+				}
+			},
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"PropertyInspectorPath": "ui/action.html"
+		},
+		{
+			"UUID": "com.hyperai.terminal.activity-dial",
+			"Name": "Activity Dial",
+			"Tooltip": "Live activity of the target session. Rotate to scroll the transcript, push to toggle it.",
+			"Icon": "imgs/actions/activity-dial/icon",
+			"Controllers": [
+				"Encoder"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/activity-dial/encoder",
+					"ShowTitle": false
+				}
+			],
+			"Encoder": {
+				"layout": "layouts/segment.json",
+				"Icon": "imgs/actions/activity-dial/encoder",
+				"TriggerDescription": {
+					"Rotate": "Scroll (pressed: page)",
+					"Push": "Toggle transcript"
+				}
+			},
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"PropertyInspectorPath": "ui/action.html"
+		}
+	],
+	"Profiles": [
+		{
+			"Name": "profiles/Claude Deck",
+			"DeviceType": 7,
+			"AutoInstall": true,
+			"DontAutoSwitchWhenInstalled": true,
+			"Readonly": false
+		},
+		{
+			"Name": "profiles/Claude Focus",
+			"DeviceType": 7,
+			"AutoInstall": true,
+			"DontAutoSwitchWhenInstalled": true,
+			"Readonly": false
+		}
+	]
+}

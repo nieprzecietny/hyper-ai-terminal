@@ -1,0 +1,9 @@
+{
+  "name": "hyper-ai-terminal",
+  "version": "0.1.0",
+  "description": "Reports Claude Code session state (prompts, tools, permission dialogs, questions, turn ends) to the Hyper AI Terminal Stream Deck plugin over a local named pipe. Asynchronous, prints nothing, never blocks or alters Claude Code.",
+  "author": {
+    "name": "Hyper AI Terminal"
+  },
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,35 @@
+.status {
+	margin: 4px 8px 10px;
+	padding: 6px 8px;
+	border-radius: 4px;
+	background: #262626;
+	color: #c8c8c8;
+	font-size: 9pt;
+	line-height: 1.5;
+}
+.status .k {
+	display: inline-block;
+	min-width: 56px;
+	color: #8a8a8a;
+}
+.sessions {
+	margin: 4px 0 0;
+	padding-left: 18px;
+}
+.sessions li.selected {
+	color: #ffffff;
+	font-weight: 600;
+}
+.sessions .phase {
+	color: #8a8a8a;
+	margin-left: 6px;
+}
+details.globals {
+	margin: 12px 0 8px;
+}
+details.globals > summary {
+	cursor: pointer;
+	margin: 0 8px 6px;
+	color: #c8c8c8;
+	font-size: 9pt;
+}
