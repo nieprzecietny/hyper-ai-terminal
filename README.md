@@ -169,6 +169,12 @@ npx tsx packages/hub/src/cli.ts monitor   # a hub in the terminal, without Strea
 
 Live tests that open their own terminal windows run only with `HAT_LIVE=1`.
 
+Continuous integration (`.github/workflows`): every push and pull request is type-checked,
+tested, built, validated and packed on Windows. Pushing a tag such as `v0.2.0` publishes a
+GitHub release with the packaged `.streamDeckPlugin`. That package contains the Stream Deck
+side only; the Claude Code hooks are still installed from this repository
+(`scripts\install.ps1 -SkipStreamDeck`).
+
 | Path | What |
 | --- | --- |
 | `packages/protocol` | The contract: session model, events, adapter, hub, terminal and render interfaces |

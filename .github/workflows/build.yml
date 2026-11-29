@@ -1,0 +1,68 @@
+name: Build
+
+# Type check, test, build the native bridge and the plugin, validate it and pack it.
+# Runs on every push to main and on pull requests; the release workflow reuses it.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+    inputs:
+      version:
+        description: Version to write into the plugin manifest (a leading "v" is removed)
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Windows only: the bridge targets .NET Framework 4.8 and the tests use named pipes.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Build the native bridge
+        run: npm run build -w @hat/terminal
+
+      - name: Build image assets
+        run: npm run build:assets -w @hat/render
+
+      - name: Build and validate the plugin
+        run: npm run build:strict -w @hat/plugin
+
+      - name: Pack the plugin
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          $packArgs = @('plugin/com.hyperai.terminal.sdPlugin', '--output', 'dist', '--force', '--no-update-check')
+          if ($env:VERSION) { $packArgs += @('--version', $env:VERSION.TrimStart('v')) }
+          npx streamdeck pack @packArgs
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: streamdeck-plugin
+          path: dist/*.streamDeckPlugin
+          if-no-files-found: error

@@ -1,0 +1,6 @@
+# Store text with LF and check it out with LF everywhere, so tests and builds see the same
+# bytes on every machine. Windows scripts keep CRLF in the working copy.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.png binary
