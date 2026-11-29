@@ -25,7 +25,9 @@ interface Ink {
 }
 
 function inkFor(lk: Look, accent: string): Ink {
-	return lk.dark ? { main: C.ink, second: C.ink, accent: C.ink } : { main: C.text, second: C.text2, accent };
+	if (lk.dark) return { main: C.ink, second: C.ink, accent: C.ink };
+	// On a strong wash the state colour loses contrast against itself: switch to white.
+	return { main: C.text, second: C.text2, accent: lk.tint >= 0.3 ? C.text : accent };
 }
 
 /** Primary line: shrinks from 22 to 17 px before truncating. */

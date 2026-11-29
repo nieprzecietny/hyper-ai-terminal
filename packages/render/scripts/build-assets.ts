@@ -13,9 +13,9 @@ import { fileURLToPath } from 'node:url';
 import { ACTION_IDS, DIAL_ACTION_IDS, KEY_ACTION_IDS, type ActionId, type KeyView, type RenderContext } from '@hat/protocol';
 import { glyph, type GlyphName } from '../src/glyphs';
 import { renderKey } from '../src/index';
-import { marker } from '../src/parts';
-import { arcPath, circle, doc, linearGradient, path, rect } from '../src/svg';
+import { arcPath, circle, doc, path } from '../src/svg';
 import { C } from '../src/theme';
+import { logoSvg } from './logo';
 import { toPng } from './raster';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -73,40 +73,10 @@ function whiteIcon(size: number, g: GlyphName, weight: number): string {
 	return doc(size, size, '', glyph(g, size / 2, size / 2, size * 0.9, C.white, weight));
 }
 
-/** Plugin logo at 512 x 512: the working ring around a terminal prompt, with the four state markers. */
-function logo(): string {
-	const s = 512;
-	const defs =
-		linearGradient('face', [
-			[0, '#1B2430'],
-			[1, '#090C10'],
-		]) +
-		linearGradient('arc', [
-			[0, C.cyan],
-			[1, '#7AE8FF'],
-		], 0, 0, 1, 1);
-	let body = rect(16, 16, s - 32, s - 32, 112, { fill: 'url(#face)', stroke: '#2C3846', sw: 4 });
-	const cx = 256;
-	const cy = 218;
-	body += circle(cx, cy, 128, { stroke: C.cyan, sw: 26, so: 0.16 });
-	body += path(arcPath(cx, cy, 128, -40, 120), { stroke: 'url(#arc)', sw: 26, cap: 'round' });
-	// Terminal prompt ">_".
-	body += path('M196 168l64 50-64 50', { stroke: C.white, sw: 30, cap: 'round', join: 'round' });
-	body += path('M284 280h56', { stroke: C.white, sw: 30, cap: 'round' });
-	// State markers: working, permission, question, your turn.
-	const y = 418;
-	const xs = [166, 226, 286, 346];
-	body += marker('working', xs[0]!, y, 16);
-	body += marker('permission', xs[1]!, y, 16);
-	body += marker('question', xs[2]!, y, 16);
-	body += marker('turn_complete', xs[3]!, y, 16);
-	return doc(s, s, defs, body);
-}
-
 // Plugin.
-const logoSvg = logo();
-put('plugin/marketplace.png', toPng(logoSvg, 0.5));
-put('plugin/marketplace@2x.png', toPng(logoSvg, 1));
+const logo = logoSvg();
+put('plugin/marketplace.png', toPng(logo, 0.5));
+put('plugin/marketplace@2x.png', toPng(logo, 1));
 put(
 	'plugin/category.svg',
 	doc(

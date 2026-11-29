@@ -11,7 +11,8 @@
 	"scripts": {
 		"typecheck": "tsc --noEmit -p .",
 		"build:assets": "tsx scripts/build-assets.ts",
-		"preview": "tsx scripts/preview.ts"
+		"preview": "tsx scripts/preview.ts",
+		"build:store": "tsx scripts/build-store.ts"
 	},
 	"dependencies": {
 		"@hat/protocol": "*"
