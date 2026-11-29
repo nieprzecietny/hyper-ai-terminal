@@ -6,7 +6,7 @@ Licensed under the Apache License, Version 2.0. See the LICENSE file.
 Third-party software included in this repository:
 
 - sdpi-components v4.0.1
-  File: plugin/com.hyperai.terminal.sdPlugin/ui/sdpi-components.js
+  File: plugin/pl.nieprzecietny.hyper-ai-terminal.sdPlugin/ui/sdpi-components.js
   Copyright Corsair Memory Inc. and other contributors.
   https://sdpi-components.dev (see the project page for its license)
 

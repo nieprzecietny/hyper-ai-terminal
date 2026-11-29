@@ -1,6 +1,6 @@
 {
 	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
-	"UUID": "com.hyperai.terminal",
+	"UUID": "pl.nieprzecietny.hyper-ai-terminal",
 	"Name": "Hyper AI Terminal",
 	"Version": "0.1.0.0",
 	"Author": "Hyper AI Terminal",
@@ -25,7 +25,7 @@
 	"PropertyInspectorPath": "ui/action.html",
 	"Actions": [
 		{
-			"UUID": "com.hyperai.terminal.session-slot",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.session-slot",
 			"Name": "Session Slot",
 			"Tooltip": "One session: phase, elapsed time, tool. Press selects and focuses it; hold focuses without selecting.",
 			"Icon": "imgs/actions/session-slot/icon",
@@ -43,7 +43,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.next-attention",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.next-attention",
 			"Name": "Next Waiting",
 			"Tooltip": "Selects and focuses the next session that needs you. Shows how many are waiting.",
 			"Icon": "imgs/actions/next-attention/icon",
@@ -61,7 +61,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.approve",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.approve",
 			"Name": "Approve",
 			"Tooltip": "Confirms the pending permission dialog of the target session (once or for the session).",
 			"Icon": "imgs/actions/approve/icon",
@@ -79,7 +79,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.deny",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.deny",
 			"Name": "Deny",
 			"Tooltip": "Declines the pending dialog of the target session.",
 			"Icon": "imgs/actions/deny/icon",
@@ -97,7 +97,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.interrupt",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.interrupt",
 			"Name": "Interrupt",
 			"Tooltip": "Interrupts the running turn of the target session.",
 			"Icon": "imgs/actions/interrupt/icon",
@@ -115,7 +115,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.push-to-talk",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.push-to-talk",
 			"Name": "Push to Talk",
 			"Tooltip": "Hold (or toggle) to dictate into the target session.",
 			"Icon": "imgs/actions/push-to-talk/icon",
@@ -133,7 +133,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.cycle-mode",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.cycle-mode",
 			"Name": "Permission Mode",
 			"Tooltip": "Cycles the permission mode of the target session and shows the current mode.",
 			"Icon": "imgs/actions/cycle-mode/icon",
@@ -151,7 +151,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.send-prompt",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.send-prompt",
 			"Name": "Send Prompt",
 			"Tooltip": "Types a configured prompt into the target session, optionally submitting it.",
 			"Icon": "imgs/actions/send-prompt/icon",
@@ -169,7 +169,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.send-keys",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.send-keys",
 			"Name": "Send Keys",
 			"Tooltip": "Sends a configured key chord sequence to the target session.",
 			"Icon": "imgs/actions/send-keys/icon",
@@ -187,7 +187,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.new-session",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.new-session",
 			"Name": "New Session",
 			"Tooltip": "Opens a new Windows Terminal tab or window running the agent.",
 			"Icon": "imgs/actions/new-session/icon",
@@ -205,7 +205,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.terminal-nav",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.terminal-nav",
 			"Name": "Terminal Navigation",
 			"Tooltip": "Moves to the previous or next terminal tab or window.",
 			"Icon": "imgs/actions/terminal-nav/icon",
@@ -223,7 +223,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.overview",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.overview",
 			"Name": "Overview",
 			"Tooltip": "Every session as a state dot. Press selects the next session.",
 			"Icon": "imgs/actions/overview/icon",
@@ -241,7 +241,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.usage",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.usage",
 			"Name": "Usage",
 			"Tooltip": "Context window, cost and rate limits of the target session when known.",
 			"Icon": "imgs/actions/usage/icon",
@@ -259,7 +259,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.session-dial",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.session-dial",
 			"Name": "Session Dial",
 			"Tooltip": "Selected session card. Rotate to move the selection, push or touch to focus it.",
 			"Icon": "imgs/actions/session-dial/icon",
@@ -287,7 +287,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.terminal-dial",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.terminal-dial",
 			"Name": "Terminal Dial",
 			"Tooltip": "Windows Terminal windows and tabs. Rotate to switch tabs, push for the next window.",
 			"Icon": "imgs/actions/terminal-dial/icon",
@@ -314,7 +314,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.answer-dial",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.answer-dial",
 			"Name": "Answer Dial",
 			"Tooltip": "The pending dialog of the target session: rotate through options, push to confirm.",
 			"Icon": "imgs/actions/answer-dial/icon",
@@ -341,7 +341,7 @@
 			"PropertyInspectorPath": "ui/action.html"
 		},
 		{
-			"UUID": "com.hyperai.terminal.activity-dial",
+			"UUID": "pl.nieprzecietny.hyper-ai-terminal.activity-dial",
 			"Name": "Activity Dial",
 			"Tooltip": "Live activity of the target session. Rotate to scroll the transcript, push to toggle it.",
 			"Icon": "imgs/actions/activity-dial/icon",
@@ -369,14 +369,14 @@
 	],
 	"Profiles": [
 		{
-			"Name": "profiles/Claude Deck",
+			"Name": "profiles/Agent Deck",
 			"DeviceType": 7,
 			"AutoInstall": true,
 			"DontAutoSwitchWhenInstalled": true,
 			"Readonly": false
 		},
 		{
-			"Name": "profiles/Claude Focus",
+			"Name": "profiles/Agent Focus",
 			"DeviceType": 7,
 			"AutoInstall": true,
 			"DontAutoSwitchWhenInstalled": true,

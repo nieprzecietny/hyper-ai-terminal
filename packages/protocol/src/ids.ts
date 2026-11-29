@@ -5,7 +5,7 @@
 export const PRODUCT_NAME = 'Hyper AI Terminal';
 
 /** Stream Deck plugin UUID. The plugin folder is `${PLUGIN_UUID}.sdPlugin`. */
-export const PLUGIN_UUID = 'com.hyperai.terminal';
+export const PLUGIN_UUID = 'pl.nieprzecietny.hyper-ai-terminal';
 export const SD_PLUGIN_DIR = `${PLUGIN_UUID}.sdPlugin`;
 
 /** Stream Deck SDK `DeviceType` of the Stream Deck +. */
@@ -37,15 +37,15 @@ export type KeyActionId = (typeof KEY_ACTION_IDS)[number];
 export type DialActionId = (typeof DIAL_ACTION_IDS)[number];
 export type ActionId = (typeof ACTION_IDS)[number];
 
-/** Full Stream Deck action UUID, e.g. `com.hyperai.terminal.session-slot`. */
+/** Full Stream Deck action UUID, e.g. `pl.nieprzecietny.hyper-ai-terminal.session-slot`. */
 export function actionUuid(id: ActionId): string {
 	return `${PLUGIN_UUID}.${id}`;
 }
 
 /** Names of the bundled Stream Deck + profiles. */
 export const PROFILE_NAMES = {
-	deck: 'Claude Deck',
-	focus: 'Claude Focus',
+	deck: 'Agent Deck',
+	focus: 'Agent Focus',
 } as const;
 
 // ---------------------------------------------------------------------------

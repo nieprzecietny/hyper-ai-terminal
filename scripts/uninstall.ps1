@@ -7,8 +7,8 @@
       installed, restores the original status line command.
     - Stops the Stream Deck plugin and removes its link from the Stream Deck app.
 
-    The repository itself is left alone. Profiles that Stream Deck installed ("Claude Deck",
-    "Claude Focus") stay in the app; delete them in Stream Deck preferences if you want.
+    The repository itself is left alone. Profiles that Stream Deck installed ("Agent Deck",
+    "Agent Focus") stay in the app; delete them in Stream Deck preferences if you want.
 #>
 [CmdletBinding()]
 param(
@@ -18,7 +18,7 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
-$uuid = 'com.hyperai.terminal'
+$uuid = 'pl.nieprzecietny.hyper-ai-terminal'
 $linked = Join-Path $env:APPDATA "Elgato\StreamDeck\Plugins\$uuid.sdPlugin"
 
 Push-Location $root

@@ -129,10 +129,10 @@ with profile `Version` "3.0", i.e. the generation-3 archive without `package.jso
 ## What the plugin writes
 
 `npm run profiles -w @hat/plugin` (also part of `npm run build`) turns `src/profiles/layouts.ts`
-into `com.hyperai.terminal.sdPlugin/profiles/<Name>.streamDeckProfile`, generation 3:
+into `pl.nieprzecietny.hyper-ai-terminal.sdPlugin/profiles/<Name>.streamDeckProfile`, generation 3:
 
 - `package.json`: `AppVersion` `7.1.0.0` (the plugin's minimum app version), `DeviceModel` `20GBD9901`,
-  `FormatVersion` 1, `OSType` `Windows`, `OSVersion` `10.0`, `RequiredPlugins` `["com.hyperai.terminal"]`.
+  `FormatVersion` 1, `OSType` `Windows`, `OSVersion` `10.0`, `RequiredPlugins` `["pl.nieprzecietny.hyper-ai-terminal"]`.
 - profile manifest: `Device` `{"Model":"20GBD9901","UUID":""}`, `Version` "3.0", `Current` = the first
   page (an existing, listed page; see `Pages.Current` above), an empty `Default` page (folder present,
   not listed), then the layout's pages in order, each with `Name` set.
@@ -146,7 +146,7 @@ The manifest declares them with `DeviceType` 7, `AutoInstall` true, `DontAutoSwi
 
 ## Verified on the live app (Stream Deck 7.6.1, 2026-11-29)
 
-- The generated "Claude Deck" (generation 3, `AppVersion` 7.1.0.0, `OSVersion` 10.0, empty
+- The generated "Agent Deck" (generation 3, `AppVersion` 7.1.0.0, `OSVersion` 10.0, empty
   `Device.UUID`) imported correctly when the file was opened: both pages, all keys and dials,
   the right action UUIDs.
 - Bundled profiles are **not** auto-installed for a plugin added with `streamdeck link`; opening the

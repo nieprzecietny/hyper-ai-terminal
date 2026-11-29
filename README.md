@@ -67,8 +67,8 @@ Two things to know:
    is the way to load a newly linked plugin (not verified).
 2. **Profiles.** Stream Deck installs bundled profiles automatically only for packaged
    plugins. For a linked plugin, double-click
-   `plugin\com.hyperai.terminal.sdPlugin\profiles\Claude Deck.streamDeckProfile`
-   (and `Claude Focus.streamDeckProfile` if you want the single-session layout).
+   `plugin\pl.nieprzecietny.hyper-ai-terminal.sdPlugin\profiles\Agent Deck.streamDeckProfile`
+   (and `Agent Focus.streamDeckProfile` if you want the single-session layout).
 
 Claude Code sessions started after the install report live events. Sessions that were
 already running show coarse state until you restart them or run `/reload-plugins` in them.
@@ -86,7 +86,7 @@ delete them there.
 
 ## The default layout
 
-"Claude Deck", page 1:
+"Agent Deck", page 1:
 
 ```
 [ Slot 1 ] [ Slot 2 ] [ Slot 3 ] [ Slot 4 ]     one session per key
@@ -140,7 +140,7 @@ Three ways, chosen in the plugin settings:
 
 ## When something looks wrong
 
-- Plugin log: `plugin\com.hyperai.terminal.sdPlugin\logs\com.hyperai.terminal.0.log`.
+- Plugin log: `plugin\pl.nieprzecietny.hyper-ai-terminal.sdPlugin\logs\pl.nieprzecietny.hyper-ai-terminal.0.log`.
   A healthy start says `hub, terminal bridge and renderer are running`. Each change in the
   mix of sessions adds one line such as
   `sessions: 2 (working 1, idle 1); with live events: 2; waiting on user: 0; ingest listening, terminal ok`.

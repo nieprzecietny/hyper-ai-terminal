@@ -62,7 +62,7 @@ describe('bundled profiles', () => {
 		});
 		expect(base).toMatch(/^Profiles\/[0-9A-F-]{36}\.sdProfile$/);
 		expect(UUID_UPPER.test(base.slice('Profiles/'.length, -'.sdProfile'.length))).toBe(true);
-		expect(root).toMatchObject({ Device: { Model: STREAM_DECK_PLUS_MODEL, UUID: '' }, Name: 'Claude Deck', Version: '3.0' });
+		expect(root).toMatchObject({ Device: { Model: STREAM_DECK_PLUS_MODEL, UUID: '' }, Name: 'Agent Deck', Version: '3.0' });
 		// The last selected page must resolve to a page in the archive (not the nil UUID).
 		expect(root.Pages.Current).not.toBe(NIL_UUID);
 		expect(root.Pages.Current).toBe(root.Pages.Pages[0]);
@@ -105,7 +105,7 @@ describe('bundled profiles', () => {
 		});
 	});
 
-	it('Claude Deck has the layouts of ARCHITECTURE.md 8.2', () => {
+	it('Agent Deck has the layouts of ARCHITECTURE.md 8.2', () => {
 		const { root, page } = unpack(PROFILE_NAMES.deck);
 		const dials = ['session-dial', 'terminal-dial', 'answer-dial', 'activity-dial'];
 		const p1 = page(root.Pages.Pages[0]!);
@@ -131,7 +131,7 @@ describe('bundled profiles', () => {
 		expect(k2['3,1']!.Settings).toMatchObject({ keys: 'ctrl+o' });
 	});
 
-	it('Claude Focus has the single-session layout', () => {
+	it('Agent Focus has the single-session layout', () => {
 		const { root, page } = unpack(PROFILE_NAMES.focus);
 		expect(root.Pages.Pages).toHaveLength(1);
 		const p = page(root.Pages.Pages[0]!);

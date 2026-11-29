@@ -57,7 +57,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          $packArgs = @('plugin/com.hyperai.terminal.sdPlugin', '--output', 'dist', '--force', '--no-update-check')
+          $packArgs = @('plugin/pl.nieprzecietny.hyper-ai-terminal.sdPlugin', '--output', 'dist', '--force', '--no-update-check')
           if ($env:VERSION) { $packArgs += @('--version', $env:VERSION.TrimStart('v')) }
           npx streamdeck pack @packArgs
 

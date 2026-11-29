@@ -30,7 +30,7 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
-$uuid = 'com.hyperai.terminal'
+$uuid = 'pl.nieprzecietny.hyper-ai-terminal'
 $sdPlugin = Join-Path $root "plugin\$uuid.sdPlugin"
 $linked = Join-Path $env:APPDATA "Elgato\StreamDeck\Plugins\$uuid.sdPlugin"
 
@@ -98,7 +98,7 @@ try {
     Write-Host 'Done.' -ForegroundColor Green
     if (-not $SkipStreamDeck) {
         Write-Host ' - Stream Deck: to add the ready-made layout, double-click'
-        Write-Host "   $sdPlugin\profiles\Claude Deck.streamDeckProfile"
+        Write-Host "   $sdPlugin\profiles\Agent Deck.streamDeckProfile"
         Write-Host '   or drag actions from the "Hyper AI Terminal" category onto your own profile.'
         Write-Host "   Plugin log: $sdPlugin\logs"
         Write-Host ' - Run the Claude sessions you want to control in a terminal that is NOT elevated:'

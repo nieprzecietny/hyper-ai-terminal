@@ -9,7 +9,7 @@
 		"build:strict": "tsx scripts/build.ts --strict",
 		"watch": "tsx scripts/build.ts --watch",
 		"profiles": "tsx scripts/build.ts --profiles-only",
-		"validate": "streamdeck validate --no-update-check com.hyperai.terminal.sdPlugin"
+		"validate": "streamdeck validate --no-update-check pl.nieprzecietny.hyper-ai-terminal.sdPlugin"
 	},
 	"dependencies": {
 		"@elgato/streamdeck": "^3.0.6",

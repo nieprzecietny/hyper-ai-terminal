@@ -5,7 +5,7 @@
 (function () {
 	'use strict';
 	const { streamDeckClient } = window.SDPIComponents;
-	const PREFIX = 'com.hyperai.terminal.';
+	const PREFIX = 'pl.nieprzecietny.hyper-ai-terminal.';
 	const PHASES = {
 		starting: 'starting',
 		idle: 'idle',

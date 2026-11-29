@@ -294,7 +294,7 @@ with a phase offset derived from their column (`StripState` in the protocol).
 
 ### 8.2 Bundled profiles (Stream Deck +, DeviceType 7)
 
-"Claude Deck" — page 1, monitor and respond:
+"Agent Deck" — page 1, monitor and respond:
 
 ```
 [ Slot 1 ] [ Slot 2 ] [ Slot 3 ] [ Slot 4 ]
@@ -302,7 +302,7 @@ with a phase offset derived from their column (`StripState` in the protocol).
 ( Session )( Tabs   )( Answer )( Activity )     dials + strip
 ```
 
-"Claude Deck" — page 2, commands (swipe the strip to change page):
+"Agent Deck" — page 2, commands (swipe the strip to change page):
 
 ```
 [ Next waiting ] [ New session ] [ Mode ] [ Overview ]
@@ -310,7 +310,7 @@ with a phase offset derived from their column (`StripState` in the protocol).
 ( Session )( Tabs   )( Answer )( Activity )
 ```
 
-"Claude Focus" — single-session layout:
+"Agent Focus" — single-session layout:
 
 ```
 [ Approve ] [ Approve for session ] [ Deny ] [ Stop ]
@@ -393,7 +393,7 @@ Also learned at integration:
   developer mode, and otherwise scans for plugins only at app start.
 - Bundled profiles are installed automatically only for packaged plugins. For a linked
   plugin the `.streamDeckProfile` files are imported by opening them; the generated
-  "Claude Deck" profile imported correctly into Stream Deck 7.6.1.
+  "Agent Deck" profile imported correctly into Stream Deck 7.6.1.
 
 ## 10. How the first version was built
 

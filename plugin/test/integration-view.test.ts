@@ -20,7 +20,7 @@ let api: HatIntegrationView;
 
 beforeAll(async () => {
 	// The inspector script is a plain browser script that registers itself on globalThis.
-	const script: string = new URL('../com.hyperai.terminal.sdPlugin/ui/integration-view.js', import.meta.url).href;
+	const script: string = new URL('../pl.nieprzecietny.hyper-ai-terminal.sdPlugin/ui/integration-view.js', import.meta.url).href;
 	await import(script);
 	api = (globalThis as unknown as { HatIntegrationView: HatIntegrationView }).HatIntegrationView;
 });
