@@ -73,6 +73,13 @@ Two things to know:
 Claude Code sessions started after the install report live events. Sessions that were
 already running show coarse state until you restart them or run `/reload-plugins` in them.
 
+The hooks can also be managed from Stream Deck itself, without this repository: open the
+settings of any Hyper AI Terminal key, expand "Plugin settings", and use the "Claude Code
+hooks" block. It shows whether the hooks are installed, missing or out of date, with
+Install, Update and Remove buttons. Nothing is installed or updated until you press one.
+After a plugin update the block offers Update when the bundled hooks are newer than the
+installed ones.
+
 Uninstall: `powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1`. It removes the
 hooks folder and the Stream Deck link. Imported profiles stay in Stream Deck until you
 delete them there.
@@ -171,9 +178,8 @@ Live tests that open their own terminal windows run only with `HAT_LIVE=1`.
 
 Continuous integration (`.github/workflows`): every push and pull request is type-checked,
 tested, built, validated and packed on Windows. Pushing a tag such as `v0.2.0` publishes a
-GitHub release with the packaged `.streamDeckPlugin`. That package contains the Stream Deck
-side only; the Claude Code hooks are still installed from this repository
-(`scripts\install.ps1 -SkipStreamDeck`).
+GitHub release with the packaged `.streamDeckPlugin`. The package carries everything it
+needs: the Claude Code hooks are installed from the plugin's settings panel.
 
 | Path | What |
 | --- | --- |

@@ -33,3 +33,78 @@ details.globals > summary {
 	color: #c8c8c8;
 	font-size: 9pt;
 }
+.integrations {
+	margin: 0 8px 10px;
+}
+.hooks {
+	padding: 6px 8px;
+	margin-bottom: 6px;
+	border-radius: 4px;
+	background: #262626;
+	color: #c8c8c8;
+	font-size: 9pt;
+	line-height: 1.45;
+}
+.hooks-title {
+	color: #ffffff;
+	font-weight: 600;
+}
+.hooks-state.tone-ok {
+	color: #7fd18b;
+}
+.hooks-state.tone-warn {
+	color: #f0b85a;
+}
+.hooks-state.tone-muted {
+	color: #a0a0a0;
+}
+.hooks-details {
+	margin: 2px 0 4px;
+	padding-left: 16px;
+	color: #9a9a9a;
+	word-break: break-word;
+}
+.hooks-progress {
+	color: #8fc8ff;
+	margin-left: 6px;
+}
+.hooks-outcome.ok {
+	color: #7fd18b;
+}
+.hooks-outcome.err {
+	color: #ff8a80;
+	word-break: break-word;
+}
+.hooks-explain {
+	margin: 4px 0;
+	color: #a8a8a8;
+}
+.hooks-note {
+	margin-top: 4px;
+	color: #f0b85a;
+}
+.hooks-buttons {
+	margin-top: 4px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	align-items: center;
+}
+.hat-btn {
+	background: #3d3d3d;
+	color: #e0e0e0;
+	border: 1px solid #555555;
+	border-radius: 3px;
+	padding: 3px 10px;
+	font-size: 9pt;
+	cursor: pointer;
+}
+.hat-btn.primary {
+	background: #2e5d9a;
+	border-color: #3c73b8;
+	color: #ffffff;
+}
+.hat-btn:disabled {
+	opacity: 0.5;
+	cursor: default;
+}

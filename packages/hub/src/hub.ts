@@ -46,6 +46,8 @@ export interface HubInternalOptions extends HubOptions {
 	discoverMissesBeforeEnd?: number;
 	/** Upper bound for one adapter.discover() call. */
 	discoverTimeoutMs?: number;
+	/** Interval of the health.integrations refresh (adapter.integration.status()). Default 10 s; 0 disables the timer. */
+	integrationRefreshMs?: number;
 	/** Multipliers of discoverIntervalMs: streamed sessions working (default 2), everything idle (default 6). */
 	discoverCadence?: { working?: number; idle?: number };
 	/** Do not start the ingest pipe (in-process tools and tests). */
@@ -848,17 +850,70 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 	// Lifecycle
 	// -------------------------------------------------------------------------
 
-	async function refreshIntegrations(): Promise<void> {
-		for (const a of adapters.values()) {
-			if (!a.integration) continue;
-			try {
-				const report = await withTimeout(a.integration.status(), 5_000);
-				integrations[a.id] = report.status;
-			} catch {
-				integrations[a.id] = 'unknown';
-			}
-		}
+	// health.integrations: refreshed at start, every integrationRefreshMs (a status() is a few
+	// file hashes), and immediately whenever status/install/uninstall is called on an adapter's
+	// integration by anyone (the hub wraps those methods), so the plugin calls nothing on the hub.
+	function setIntegrationStatus(id: string, status: HubHealth['integrations'][string]): void {
+		if (integrations[id] === status) return;
+		integrations[id] = status;
 		markDirty();
+	}
+
+	const integrationStatus = new Map<string, () => Promise<{ status: HubHealth['integrations'][string] }>>();
+	for (const a of adapters.values()) {
+		const integ = a.integration;
+		if (!integ) continue;
+		const orig = { status: integ.status.bind(integ), install: integ.install.bind(integ), uninstall: integ.uninstall.bind(integ) };
+		integrationStatus.set(a.id, orig.status);
+		try {
+			integ.status = async () => {
+				const r = await orig.status();
+				setIntegrationStatus(a.id, r.status);
+				return r;
+			};
+			integ.install = async (o) => {
+				const r = await orig.install(o);
+				if (!o?.dryRun) setIntegrationStatus(a.id, r.status);
+				return r;
+			};
+			integ.uninstall = async (o) => {
+				const r = await orig.uninstall(o);
+				if (!o?.dryRun) setIntegrationStatus(a.id, r.status);
+				return r;
+			};
+		} catch {
+			// A frozen integration object: the periodic refresh still keeps health current.
+		}
+	}
+
+	let integrationRefresh: Promise<void> | null = null;
+	let integrationTimer: unknown = null;
+	const integrationRefreshMs = options.integrationRefreshMs ?? 10_000;
+
+	function refreshIntegrations(): Promise<void> {
+		if (integrationRefresh) return integrationRefresh;
+		integrationRefresh = (async () => {
+			try {
+				for (const [id, status] of integrationStatus) {
+					try {
+						setIntegrationStatus(id, (await withTimeout(status(), 5_000)).status);
+					} catch {
+						setIntegrationStatus(id, 'unknown');
+					}
+				}
+			} finally {
+				integrationRefresh = null;
+			}
+		})();
+		return integrationRefresh;
+	}
+
+	function scheduleIntegrationRefresh(): void {
+		if (!running || integrationRefreshMs <= 0 || integrationStatus.size === 0) return;
+		integrationTimer = timers.setTimeout(() => {
+			integrationTimer = null;
+			void refreshIntegrations().finally(scheduleIntegrationRefresh);
+		}, integrationRefreshMs);
 	}
 
 	async function start(): Promise<void> {
@@ -874,8 +929,9 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 			pipe.onStateChange = () => markDirty();
 			await pipe.start();
 		}
-		for (const a of adapters.values()) if (a.integration) integrations[a.id] = 'unknown';
+		for (const id of integrationStatus.keys()) if (!(id in integrations)) integrations[id] = 'unknown';
 		void refreshIntegrations();
+		scheduleIntegrationRefresh();
 		discovery.start();
 		scheduleHousekeeping();
 		refreshTerminalHealth();
@@ -888,6 +944,8 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 		voice.abortNow();
 		await voice.stop();
 		discovery.stop();
+		if (integrationTimer !== null) timers.clearTimeout(integrationTimer);
+		integrationTimer = null;
 		if (housekeepingTimer !== null) timers.clearTimeout(housekeepingTimer);
 		housekeepingTimer = null;
 		housekeepingAt = Infinity;

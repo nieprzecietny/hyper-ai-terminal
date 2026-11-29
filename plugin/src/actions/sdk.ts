@@ -17,6 +17,7 @@ import streamDeck, {
 } from '@elgato/streamdeck';
 import { ACTION_IDS, actionUuid, type ActionId, type Logger } from '@hat/protocol';
 import type { DisplayEngine, ImageSink } from '../display/engine';
+import { INTEGRATION_EVENT } from '../integrations';
 import type { ActionController, InstanceRef } from './controller';
 
 /** The pixmap item of layouts/segment.json. */
@@ -130,7 +131,15 @@ function defineAction(id: ActionId, deps: SdkBridgeDeps): SingletonAction {
 		override onSendToPlugin(ev: SendToPluginEvent): void {
 			guard('sendToPlugin', async () => {
 				const payload = ev.payload as { event?: unknown } | null;
-				if (!payload || payload.event !== 'hat.status') return;
+				if (!payload) return;
+				if (payload.event === INTEGRATION_EVENT) {
+					// Replies go to whichever inspector is open; every inspector shows the hooks block.
+					const send = (reply: unknown): void =>
+						void streamDeck.ui.sendToPropertyInspector(reply as PiPayload).catch(() => undefined);
+					send(controller.integrationMessage(payload, send));
+					return;
+				}
+				if (payload.event !== 'hat.status') return;
 				const settings = engine.info(ev.action.id)?.settings ?? (await ev.action.getSettings());
 				await streamDeck.ui.sendToPropertyInspector(controller.status(id, settings) as unknown as PiPayload);
 			});

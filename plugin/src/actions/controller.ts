@@ -20,6 +20,7 @@ import { PressTracker } from '../input/press';
 import { RotationAccumulator } from '../input/rotation';
 import { normalizeActionSettings, toTargetSpec } from '../settings/action';
 import type { GlobalSettings } from '../settings/global';
+import { IntegrationManager, type IntegrationReply } from '../integrations';
 import type { TerminalWindowTracker } from '../terminal-windows';
 
 /** What the controller needs to know about the instance an event came from. */
@@ -39,6 +40,8 @@ export interface ControllerHost {
 	clock: Clock;
 	logger: Logger;
 	globals(): GlobalSettings;
+	/** Agent-side hook installation, keyed by agent id. Absent: no agent offers one. */
+	integrations?: IntegrationManager;
 }
 
 type Outcome = { ok: true } | { ok: false; reason: string };
@@ -66,8 +69,11 @@ export class ActionController {
 	/** Newest event per dial instance. */
 	readonly #latest = new Map<string, InstanceRef>();
 
+	readonly #integrations: IntegrationManager;
+
 	constructor(private readonly host: ControllerHost) {
 		this.#press = new PressTracker(host.clock);
+		this.#integrations = host.integrations ?? new IntegrationManager([], host.logger);
 	}
 
 	// -------------------------------------------------------------------------
@@ -339,6 +345,14 @@ export class ActionController {
 		}
 		// A held push-to-talk key whose instance vanished: stop dictation.
 		if (this.#voiceHolds.has(id)) this.#voiceUp({ id, actionId: 'push-to-talk', settings: {}, showAlert: () => {} });
+	}
+
+	/**
+	 * A hooks message from the property inspector (status, install, update, remove). Returns the
+	 * immediate reply; progress and the result follow through `emit`. Never blocks other actions.
+	 */
+	integrationMessage(message: unknown, emit: (reply: IntegrationReply) => void): IntegrationReply {
+		return this.#integrations.handle(message, emit);
 	}
 
 	/** Status shown in the property inspector. Session text is untrusted; the inspector escapes it. */

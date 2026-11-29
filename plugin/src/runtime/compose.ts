@@ -32,6 +32,8 @@ export interface Runtime {
 	hub: Hub;
 	terminal: TerminalController;
 	renderer: Renderer;
+	/** The agent adapters given to the hub (empty when they could not be created). */
+	adapters: AgentAdapter[];
 	/** Human-readable reasons for every degraded component; empty when everything is real. */
 	readonly problems: string[];
 	start(): Promise<void>;
@@ -101,6 +103,7 @@ export function composeRuntime(factories: RuntimeFactories, options: RuntimeOpti
 		hub,
 		terminal,
 		renderer,
+		adapters,
 		problems,
 		async start() {
 			// The hub starts the terminal controller it was given (packages/hub). Without a real hub

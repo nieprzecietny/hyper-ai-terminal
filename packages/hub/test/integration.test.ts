@@ -1,11 +1,16 @@
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync as realRename, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { spawn } from 'node:child_process';
+import { createClaudeCodeAdapter } from '../src/adapters/claude-code';
 import { createClaudeIntegration, PLUGIN_NAME } from '../src/adapters/claude-code/integration';
-import { REPO_ROOT } from './helpers';
+import { embeddedPluginFiles, PLUGIN_VERSION } from '../src/adapters/claude-code/plugin-files';
+import { repoPluginDrift } from '../src/adapters/claude-code/repo-plugin-files';
+import { createHubInternal } from '../src/hub';
+import { fakeTerminal, REPO_ROOT } from './helpers';
 
-const ROOT = join(REPO_ROOT, '.tmp', 'hub', 'test-homes', `run-${process.pid}`);
+const ROOT = join(REPO_ROOT, '.tmp', 'hub', 'test-homes', `run-${process.pid}-${Date.now()}`);
 const REAL_SOURCE = join(REPO_ROOT, 'integrations', 'claude-code', 'plugin');
 /** The shipped manifest and hooks, without bin/ (which may or may not hold a built bridge). */
 const SOURCE = join(ROOT, 'plugin-source');
@@ -42,12 +47,17 @@ beforeEach(() => {
 });
 
 afterAll(() => {
-	rmSync(ROOT, { recursive: true, force: true });
+	try {
+		rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+	} catch {
+		/* scratch space under .tmp */
+	}
 });
 
 let clock = Date.UTC(2026, 10, 29, 12, 0, 0);
+/** Embedded definitions plus a fake bridge folder: what the packaged Stream Deck plugin does. */
 const integ = (extra: Partial<Parameters<typeof createClaudeIntegration>[0]> = {}) =>
-	createClaudeIntegration({ claudeHome: home, pluginSourceDir: SOURCE, bridgeDir: bridge, now: () => (clock += 1000), ...extra });
+	createClaudeIntegration({ claudeHome: home, bridgeDir: bridge, now: () => (clock += 1000), ...extra });
 
 describe('claude-code integration installer (skills-dir plugin)', () => {
 	it('installs idempotently, reports status, and leaves unrelated configuration untouched', async () => {
@@ -67,7 +77,7 @@ describe('claude-code integration installer (skills-dir plugin)', () => {
 		expect(Object.keys(installed).sort()).toEqual(
 			['.claude-plugin/plugin.json', '.hat-install.json', 'bin/hat-bridge.exe', 'bin/hat-bridge.exe.config', 'hooks/hooks.json'].sort(),
 		);
-		expect(readFileSync(join(i.targetDir, 'hooks', 'hooks.json'), 'utf8')).toBe(readFileSync(join(REAL_SOURCE, 'hooks', 'hooks.json'), 'utf8'));
+		for (const f of embeddedPluginFiles()) expect(readFileSync(join(i.targetDir, ...f.rel.split('/'))).equals(f.data), f.rel).toBe(true);
 		expect((await i.status()).status).toBe('installed');
 
 		const again = await i.install();
@@ -87,7 +97,7 @@ describe('claude-code integration installer (skills-dir plugin)', () => {
 		writeFileSync(join(i.targetDir, 'stray.txt'), 'left over');
 		const st = await i.status();
 		expect(st.status).toBe('outdated');
-		expect(st.details.join('\n')).toMatch(/changed: bin\/hat-bridge.exe/);
+		expect(st.details.join('\n')).toMatch(/installed hat-bridge.exe differs from the bundled bridge/);
 		expect(st.details.join('\n')).toMatch(/stray.txt/);
 		const r = await i.install();
 		expect(r.status).toBe('installed');
@@ -103,7 +113,7 @@ describe('claude-code integration installer (skills-dir plugin)', () => {
 		const i = integ();
 		await i.install();
 		const dry = await i.uninstall({ dryRun: true });
-		expect(dry.details.join('\n')).toContain('would remove');
+		expect(dry.details.join('\n')).toContain('would move');
 		expect(existsSync(i.targetDir)).toBe(true);
 		const r = await i.uninstall();
 		expect(r.status).toBe('missing');
@@ -192,6 +202,7 @@ describe('claude-code integration installer (skills-dir plugin)', () => {
 		mkdirSync(join(withBin, 'bin'), { recursive: true });
 		writeFileSync(join(withBin, 'bin', 'hat-bridge.exe'), 'MZ copied bridge');
 		writeFileSync(join(withBin, 'bin', '.gitkeep'), '');
+		// Explicit pluginSourceDir (CLI --source, tests): a folder from disk instead of the embedded files.
 		const i = integ({ pluginSourceDir: withBin, bridgeDir: join(ROOT, 'no-such-bridge') });
 		expect((await i.install()).status).toBe('installed');
 		expect(readFileSync(join(i.targetDir, 'bin', 'hat-bridge.exe'), 'utf8')).toBe('MZ copied bridge');
@@ -205,5 +216,138 @@ describe('claude-code integration installer (skills-dir plugin)', () => {
 		const st = await i.status();
 		expect(st.status).toBe('installed');
 		expect(st.details.join('\n')).toContain('disabled');
+	});
+});
+
+describe('embedded plugin definitions', () => {
+	it('integrations/claude-code/plugin is identical to the embedded definitions (regenerate: cli.ts integration write-plugin-files)', () => {
+		expect(repoPluginDrift()).toEqual([]);
+	});
+
+	it('the packaged case: no plugin source on disk, only a bridge folder with hat-bridge.exe', async () => {
+		const packagedBridge = join(ROOT, `packaged-bin-bridge-${k}`);
+		mkdirSync(packagedBridge, { recursive: true });
+		writeFileSync(join(packagedBridge, 'hat-bridge.exe'), 'MZ packaged bridge');
+		writeFileSync(join(packagedBridge, 'unrelated.log'), 'not copied');
+		// The call shape the Stream Deck plugin uses.
+		const adapter = createClaudeCodeAdapter({ integration: { bridgeDir: packagedBridge, claudeHome: home }, discover: false });
+		const r = await adapter.integration!.install();
+		expect(r.status).toBe('installed');
+		const target = join(home, 'skills', PLUGIN_NAME);
+		expect(Object.keys(hashTree(target)).sort()).toEqual(['.claude-plugin/plugin.json', '.hat-install.json', 'bin/hat-bridge.exe', 'hooks/hooks.json']);
+		expect(JSON.parse(readFileSync(join(target, '.hat-install.json'), 'utf8')).version).toBe(PLUGIN_VERSION);
+		expect((await adapter.integration!.status()).status).toBe('installed');
+	});
+
+	it('refuses without the bridge executable', async () => {
+		const empty = join(ROOT, `empty-bridge-${k}`);
+		mkdirSync(empty, { recursive: true });
+		const r = await integ({ bridgeDir: empty }).install();
+		expect(r.status).toBe('missing');
+		expect(r.details.join('\n')).toContain('hat-bridge.exe not found');
+	});
+});
+
+describe('version awareness: outdated detection and in-place update', () => {
+	it('a newer bundled bridge makes the install outdated; install updates it in place and keeps the old one', async () => {
+		const i = integ();
+		await i.install();
+		writeFileSync(join(bridge, 'hat-bridge.exe'), 'MZ newer bridge');
+		const st = await i.status();
+		expect(st.status).toBe('outdated');
+		expect(st.details).toContain('the installed hat-bridge.exe differs from the bundled bridge');
+		expect(st.details).toContain('run install to update it in place');
+		const r = await i.install();
+		expect(r.status).toBe('installed');
+		expect(readFileSync(join(i.targetDir, 'bin', 'hat-bridge.exe'), 'utf8')).toBe('MZ newer bridge');
+		const kept = readdirSync(join(home, 'backups', PLUGIN_NAME)).filter((n) => n.endsWith('before-install'));
+		expect(kept).toHaveLength(1);
+		expect(readFileSync(join(home, 'backups', PLUGIN_NAME, kept[0]!, 'bin', 'hat-bridge.exe'), 'utf8')).toBe('MZ fake bridge');
+		expect((await i.status()).status).toBe('installed');
+	});
+
+	it('older hooks and an older plugin version are reported with clear details', async () => {
+		const i = integ();
+		await i.install();
+		writeFileSync(join(i.targetDir, 'hooks', 'hooks.json'), '{"hooks":{}}\n');
+		const manifest = JSON.parse(readFileSync(join(i.targetDir, '.claude-plugin', 'plugin.json'), 'utf8'));
+		writeFileSync(join(i.targetDir, '.claude-plugin', 'plugin.json'), JSON.stringify({ ...manifest, version: '0.1.0' }));
+		const st = await i.status();
+		expect(st.status).toBe('outdated');
+		expect(st.details).toContain(`installed plugin version 0.1.0, this version installs ${PLUGIN_VERSION}`);
+		expect(st.details).toContain('the installed hooks (hooks/hooks.json) differ from this version');
+		expect((await i.install()).status).toBe('installed');
+		expect((await i.status()).status).toBe('installed');
+	});
+
+	it('a locked folder is retried briefly; if it stays locked nothing is changed and the error is clear', async () => {
+		const i0 = integ();
+		await i0.install();
+		writeFileSync(join(bridge, 'hat-bridge.exe'), 'MZ newer bridge');
+		const before = hashTree(i0.targetDir);
+		const busy = (): never => {
+			throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+		};
+		// Locked for two attempts, then free: the update goes through.
+		let failures = 2;
+		const flaky = integ({
+			retry: { attempts: 5, delayMs: 1 },
+			fsOps: {
+				renameSync: (a, b) => {
+					if (failures-- > 0) busy();
+					realRename(a, b);
+				},
+			},
+		});
+		// Always locked: a clear error, the installed folder untouched, no staging left behind.
+		const locked = integ({ retry: { attempts: 3, delayMs: 1 }, fsOps: { renameSync: busy } });
+		const r = await locked.install();
+		expect(r.status).toBe('outdated');
+		expect(r.details.join('\n')).toMatch(/could not update: the installed folder is in use \(EBUSY\); nothing was changed/);
+		expect(hashTree(i0.targetDir)).toEqual(before);
+		expect(readdirSync(join(home, 'backups', PLUGIN_NAME)).filter((n) => n.startsWith('staging-'))).toEqual([]);
+		expect((await flaky.install()).status).toBe('installed');
+		expect(readFileSync(join(i0.targetDir, 'bin', 'hat-bridge.exe'), 'utf8')).toBe('MZ newer bridge');
+	});
+
+	it.runIf(process.platform === 'win32')('updates while the installed exe is actually running (a hook in flight)', async () => {
+		const realBridge = join(ROOT, `real-exe-bridge-${k}`);
+		mkdirSync(realBridge, { recursive: true });
+		cpSync('C:\\Windows\\System32\\PING.EXE', join(realBridge, 'hat-bridge.exe'));
+		const i = integ({ bridgeDir: realBridge });
+		await i.install();
+		const running = spawn(join(i.targetDir, 'bin', 'hat-bridge.exe'), ['-n', '4', '127.0.0.1'], { stdio: 'ignore', windowsHide: true });
+		try {
+			await new Promise((r) => setTimeout(r, 300));
+			writeFileSync(join(realBridge, 'hat-bridge.exe'), 'MZ newer bridge');
+			const r = await i.install();
+			expect(r.status).toBe('installed');
+			expect(readFileSync(join(i.targetDir, 'bin', 'hat-bridge.exe'), 'utf8')).toBe('MZ newer bridge');
+		} finally {
+			running.kill();
+		}
+	});
+});
+
+describe('hub health reflects install, update and removal done through adapter.integration', () => {
+	it('updates health.integrations without anyone calling the hub, and notices out-of-band changes on its timer', async () => {
+		const adapter = createClaudeCodeAdapter({ integration: { claudeHome: home, bridgeDir: bridge }, discover: false });
+		const hub = createHubInternal({ terminal: fakeTerminal(), adapters: [adapter], noPipe: true, integrationRefreshMs: 50, settings: { discoverIntervalMs: 0 } });
+		const health = () => hub.getSnapshot().health.integrations['claude-code'];
+		const until = async (want: string) => {
+			for (let t = 0; t < 100 && health() !== want; t++) await new Promise((r) => setTimeout(r, 10));
+			return health();
+		};
+		await hub.start();
+		expect(await until('missing')).toBe('missing');
+		await adapter.integration!.install(); // what the settings UI does
+		expect(health()).toBe('installed'); // immediately, through the wrapped method
+		writeFileSync(join(bridge, 'hat-bridge.exe'), 'MZ newer bridge'); // a plugin update ships a new bridge
+		expect(await until('outdated')).toBe('outdated'); // the timer
+		await adapter.integration!.install();
+		expect(health()).toBe('installed');
+		await adapter.integration!.uninstall();
+		expect(health()).toBe('missing');
+		await hub.stop();
 	});
 });

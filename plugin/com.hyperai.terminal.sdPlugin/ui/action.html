@@ -136,6 +136,8 @@
 		<!-- Plugin-wide settings, shared by every action -->
 		<details class="globals">
 			<summary>Plugin settings (all keys)</summary>
+			<!-- Agent hooks (install / update / remove): rendered by pi.js with textContent only. -->
+			<div id="integrations" class="integrations"></div>
 			<sdpi-item label="Animation">
 				<sdpi-select setting="motion" global>
 					<option value="full">Full</option>
@@ -209,6 +211,7 @@
 			</sdpi-item>
 		</details>
 
+		<script src="integration-view.js"></script>
 		<script src="pi.js"></script>
 	</body>
 </html>

@@ -149,6 +149,10 @@ hat-bridge.exe serve          (JSON lines on stdin/stdout, private to packages/t
   statusline --agent claude-code >/dev/null 2>&1; printf '%s' "$input" | ( <original command> )`.
   The original `statusLine` is kept in `<claude home>/backups/hyper-ai-terminal/statusline.json`
   and restored on removal.
+- The Claude Code plugin's manifest and hooks are embedded in `@hat/hub`
+  (`packages/hub/src/adapters/claude-code/plugin-files.ts`, the single source of truth;
+  `integrations/claude-code/plugin` is generated from it and checked by a test), so the packaged
+  Stream Deck plugin installs them with only its bundle and `bin/bridge/hat-bridge.exe`.
 - Hooks (`integrations/claude-code/plugin/hooks/hooks.json`) call
   `${CLAUDE_PLUGIN_ROOT}/bin/hat-bridge.exe emit --agent claude-code --kind hook` in exec form,
   `async` with a 10 s timeout, except `SessionEnd`, which is synchronous (5 s timeout) because an

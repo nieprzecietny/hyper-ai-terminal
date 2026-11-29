@@ -6,6 +6,7 @@
  * plugin keeps running whatever fails.
  */
 import { existsSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import streamDeck from '@elgato/streamdeck';
 import { createClaudeCodeAdapter, createHub } from '@hat/hub';
@@ -16,6 +17,7 @@ import { ActionController } from './actions/controller';
 import { registerActions } from './actions/sdk';
 import { systemClock } from './clock';
 import { DisplayEngine } from './display/engine';
+import { IntegrationManager, integrationEntriesOf } from './integrations';
 import { ACTIVITY_LINES } from './display/views';
 import { composeRuntime } from './runtime/compose';
 import { normalizeGlobalSettings, toHubSettings, type GlobalSettings } from './settings/global';
@@ -49,6 +51,8 @@ process.on('uncaughtException', (err) => {
 
 /** bin/plugin.js -> bin/bridge/hat-bridge.exe */
 const bridgePath = fileURLToPath(new URL('./bridge/hat-bridge.exe', import.meta.url));
+/** The folder the hooks installer copies the bridge from (the plugin's own bin/bridge). */
+const bridgeDir = dirname(bridgePath);
 
 let globals: GlobalSettings = normalizeGlobalSettings({});
 
@@ -56,7 +60,7 @@ const runtime = composeRuntime(
 	{
 		createTerminal: createWindowsTerminalController,
 		createHub,
-		createAdapters: () => [createClaudeCodeAdapter({ logger })],
+		createAdapters: () => [createClaudeCodeAdapter({ logger, integration: { bridgeDir } })],
 		createRenderer,
 		fileExists: existsSync,
 	},
@@ -130,6 +134,9 @@ safeSubscribe('activity', () =>
 	}),
 );
 
+/** Hook installation for every adapter that offers one, keyed by agent id. */
+const integrations = new IntegrationManager(integrationEntriesOf(runtime.adapters), logger);
+
 const controller = new ActionController({
 	hub,
 	terminal,
@@ -138,6 +145,7 @@ const controller = new ActionController({
 	clock: systemClock,
 	logger,
 	globals: () => globals,
+	integrations,
 });
 
 registerActions({ controller, engine, logger });
@@ -165,6 +173,10 @@ async function main(): Promise<void> {
 	if (runtime.problems.length > 0) logger.warn(`running degraded: ${runtime.problems.join('; ')}`);
 	else logger.info('hub, terminal bridge and renderer are running');
 	engine.invalidate();
+	// Status only: hooks are never installed or updated without an explicit press.
+	void integrations
+		.checkAtStartup('open the settings of any Hyper AI Terminal key, expand "Plugin settings", section "Claude Code hooks"')
+		.catch((err: unknown) => logger.warn(`hooks status check failed: ${String(err)}`));
 }
 
 main().catch((err: unknown) => logger.error(`startup failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`));

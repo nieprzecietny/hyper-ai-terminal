@@ -5,7 +5,8 @@
  *   npx tsx packages/hub/src/cli.ts monitor [--no-discover] [--plain] [--trace] [--duration <s>]
  *   npx tsx packages/hub/src/cli.ts simulate <scenario> [--sessions n] [--speed x] [--duration <s>] [--pid <n>]
  *   npx tsx packages/hub/src/cli.ts scenarios
- *   npx tsx packages/hub/src/cli.ts integration status|install|uninstall [--dry-run] [--claude-home <dir>] [--bridge-dir <dir>] [--confirm]
+ *   npx tsx packages/hub/src/cli.ts integration status|install|uninstall [--dry-run] [--claude-home <dir>] [--bridge-dir <dir>] [--source <dir>] [--confirm]
+ *   npx tsx packages/hub/src/cli.ts integration write-plugin-files   (regenerates integrations/claude-code/plugin from the embedded definitions)
  *   npx tsx packages/hub/src/cli.ts integration statusline-status|statusline-install|statusline-uninstall [...same flags]   (optional)
  *   <json> | npx tsx packages/hub/src/cli.ts emit --agent claude-code --kind hook [--wait <ms>]
  *
@@ -17,6 +18,7 @@ import { execFile } from 'node:child_process';
 import type { ProcessRef } from '@hat/protocol';
 import { PIPE_ENV_OVERRIDE, resolvePipePath } from '@hat/protocol';
 import { createClaudeIntegration, defaultClaudeHome } from './adapters/claude-code/integration';
+import { writeRepoPluginFiles } from './adapters/claude-code/repo-plugin-files';
 import { envelopeLine, makeEnvelope, sendLine } from './dev/envelope';
 import { runMonitor } from './dev/monitor';
 import { SCENARIOS, startScenario } from './dev/simulate';
@@ -161,8 +163,19 @@ async function cmdIntegration(args: Args): Promise<void> {
 	if ((action === 'install' || action === 'uninstall') && typeof home !== 'string' && !dryRun && args.flags.get('confirm') !== true) {
 		throw new Error(`${action} into the real Claude home (${claudeHome}) needs --confirm (or use --dry-run / --claude-home <dir>)`);
 	}
+	// (the plugin definitions are embedded; --source <dir> installs a folder from disk instead)
+	if (action === 'write-plugin-files') {
+		const written = writeRepoPluginFiles();
+		for (const w of written) console.log(`wrote ${w}`);
+		return;
+	}
 	const bridgeDir = args.flags.get('bridge-dir');
-	const integration = createClaudeIntegration({ claudeHome, ...(typeof bridgeDir === 'string' ? { bridgeDir } : {}) });
+	const source = args.flags.get('source');
+	const integration = createClaudeIntegration({
+		claudeHome,
+		...(typeof bridgeDir === 'string' ? { bridgeDir } : {}),
+		...(typeof source === 'string' ? { pluginSourceDir: source } : {}),
+	});
 	if ((action === 'statusline-install' || action === 'statusline-uninstall') && typeof home !== 'string' && !dryRun && args.flags.get('confirm') !== true) {
 		throw new Error(`${action} edits ${claudeHome}\\settings.json; it needs --confirm (or use --dry-run / --claude-home <dir>)`);
 	}
