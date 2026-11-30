@@ -158,6 +158,111 @@ namespace HatBridge
             return Json.Obj("alive", alive, "name", alive ? name : null, "startedAtFileTime", alive ? started : null);
         }
 
+        /// <summary>
+        /// Current directory, command line and "is attached to a console" of another process, read
+        /// from its process parameters (PEB). All null when the process cannot be opened for reading
+        /// (elevated, protected, gone) or is not a 64-bit process: callers must treat that as
+        /// "unknown", never as a match.
+        /// </summary>
+        public static void Parameters(int pid, out string cwd, out string commandLine, out bool? hasConsole)
+        {
+            cwd = null;
+            commandLine = null;
+            hasConsole = null;
+            if (pid <= 0 || IntPtr.Size != 8) return;
+            IntPtr h = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid);
+            if (h == IntPtr.Zero) return;
+            try
+            {
+                bool wow64;
+                if (IsWow64Process(h, out wow64) && wow64) return;
+                var pbi = new PROCESS_BASIC_INFORMATION();
+                int returned;
+                if (NtQueryInformationProcess(h, 0, ref pbi, Marshal.SizeOf(typeof(PROCESS_BASIC_INFORMATION)), out returned) != 0) return;
+                if (pbi.PebBaseAddress == IntPtr.Zero) return;
+                // x64 layout: PEB.ProcessParameters at 0x20; RTL_USER_PROCESS_PARAMETERS.ConsoleHandle at
+                // 0x10, CurrentDirectory.DosPath (UNICODE_STRING) at 0x38 and CommandLine at 0x70.
+                IntPtr parameters = ReadPointer(h, IntPtr.Add(pbi.PebBaseAddress, 0x20));
+                if (parameters == IntPtr.Zero) return;
+                // The handle of the process's console connection. Zero for a process without a console
+                // (a windowed program); -1, -2 and -3 are the creation-time requests "detached",
+                // "new console" and "no window", which a started console program has replaced.
+                long console;
+                if (TryReadInt64(h, IntPtr.Add(parameters, 0x10), out console)) hasConsole = console != 0 && (console > 0 || console < -3);
+                cwd = TrimDirectory(ReadUnicodeString(h, IntPtr.Add(parameters, 0x38)));
+                commandLine = ReadUnicodeString(h, IntPtr.Add(parameters, 0x70));
+            }
+            catch (Exception) { /* a process that exits while it is read: unknown */ }
+            finally { CloseHandle(h); }
+        }
+
+        private static bool TryReadInt64(IntPtr process, IntPtr address, out long value)
+        {
+            value = 0;
+            var buf = new byte[8];
+            IntPtr read;
+            if (!ReadProcessMemory(process, address, buf, (IntPtr)buf.Length, out read) || read.ToInt64() != buf.Length) return false;
+            value = BitConverter.ToInt64(buf, 0);
+            return true;
+        }
+
+        private static IntPtr ReadPointer(IntPtr process, IntPtr address)
+        {
+            long value;
+            return TryReadInt64(process, address, out value) ? (IntPtr)value : IntPtr.Zero;
+        }
+
+        /// <summary>UNICODE_STRING on x64: Length (bytes, 2), MaximumLength (2), padding (4), Buffer (8).</summary>
+        private static string ReadUnicodeString(IntPtr process, IntPtr address)
+        {
+            var head = new byte[16];
+            IntPtr read;
+            if (!ReadProcessMemory(process, address, head, (IntPtr)head.Length, out read) || read.ToInt64() != head.Length) return null;
+            int length = BitConverter.ToUInt16(head, 0);
+            IntPtr buffer = (IntPtr)BitConverter.ToInt64(head, 8);
+            if (length == 0) return "";
+            if (buffer == IntPtr.Zero || length > 65534) return null;
+            var data = new byte[length];
+            if (!ReadProcessMemory(process, buffer, data, (IntPtr)data.Length, out read) || read.ToInt64() != data.Length) return null;
+            return Encoding.Unicode.GetString(data);
+        }
+
+        /// <summary>The current directory is stored with a trailing backslash ("C:\work\"); a drive root keeps it.</summary>
+        private static string TrimDirectory(string dir)
+        {
+            if (dir == null) return null;
+            if (dir.Length > 3 && (dir.EndsWith("\\") || dir.EndsWith("/"))) return dir.Substring(0, dir.Length - 1);
+            return dir;
+        }
+
+        /// <summary>
+        /// Every process whose image file name is <paramref name="name"/> (case-insensitive), with what a
+        /// caller needs to tell them apart: parent, creation time, current directory, command line and
+        /// whether it is attached to a console (false for a windowed program of the same name).
+        /// </summary>
+        public static List<object> Find(string name)
+        {
+            var result = new List<object>();
+            if (string.IsNullOrEmpty(name)) return result;
+            foreach (var entry in Snapshot().Values)
+            {
+                if (!string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+                string cwd, commandLine;
+                bool? hasConsole;
+                Parameters(entry.Pid, out cwd, out commandLine, out hasConsole);
+                long created = CreationTime(entry.Pid);
+                result.Add(Json.Obj(
+                    "pid", entry.Pid,
+                    "parentPid", entry.ParentPid,
+                    "name", entry.Name.ToLowerInvariant(),
+                    "startedAtFileTime", created != 0 ? created.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
+                    "cwd", cwd,
+                    "commandLine", commandLine,
+                    "hasConsole", hasConsole.HasValue ? (object)hasConsole.Value : null));
+            }
+            return result;
+        }
+
         public static string ImagePath(int pid)
         {
             IntPtr h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);

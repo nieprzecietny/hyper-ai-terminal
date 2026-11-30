@@ -52,6 +52,7 @@ export interface PromptSettings {
 
 export interface KeysSettings {
 	target: TargetSetting;
+	operation: 'chords' | 'transcript';
 	label: string;
 	keys: KeyChord[];
 	/** Chords the user typed that are not valid. A non-empty list disables the key. */
@@ -158,12 +159,14 @@ export function normalizeActionSettings(id: ActionId, raw: unknown): ActionSetti
 			};
 		}
 		case 'send-keys': {
-			const { keys, invalid } = parseKeysSetting(typeof r.keys === 'string' ? r.keys : '');
+			const operation = pickEnum(r.operation, ['chords', 'transcript'] as const, 'chords');
+			const { keys, invalid } = parseKeysSetting(operation === 'chords' && typeof r.keys === 'string' ? r.keys : '');
 			return {
 				target: normalizeTarget(r),
+				operation,
 				keys,
 				invalid,
-				label: pickString(r.label, '', 40) || keys.join(' ') || 'Keys',
+				label: pickString(r.label, '', 40) || (operation === 'transcript' ? 'Transcript' : keys.join(' ') || 'Keys'),
 				icon: pickIcon(r.icon),
 			};
 		}

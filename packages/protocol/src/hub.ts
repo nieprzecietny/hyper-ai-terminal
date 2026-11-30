@@ -33,6 +33,8 @@ export type SessionCommand =
 	| { type: 'interrupt' }
 	/** Enter, in whatever dialog or menu is open. */
 	| { type: 'confirm' }
+	/** Open the pending non-blocking question picker without submitting an answer. */
+	| { type: 'openFollowUp' }
 	/** Esc, in whatever dialog or menu is open. */
 	| { type: 'cancel' }
 	| { type: 'navigate'; direction: 'up' | 'down' | 'left' | 'right'; count?: number }

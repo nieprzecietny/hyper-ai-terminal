@@ -255,7 +255,7 @@ function interruptKey(f: Frame, v: Extract<KeyView, { kind: 'interrupt' }>): Bod
 // ---------------------------------------------------------------------------
 
 const PROVIDER_LABEL: Record<string, string> = {
-	'agent-native': 'Claude voice',
+	'agent-native': 'Agent voice',
 	'windows-voice-typing': 'Win+H',
 	hotkey: 'Hotkey',
 };

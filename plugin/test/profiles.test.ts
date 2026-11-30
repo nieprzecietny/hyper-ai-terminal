@@ -128,7 +128,7 @@ describe('bundled profiles', () => {
 		expect(k2['0,1']!.Settings).toMatchObject({ text: 'continue', submit: true });
 		expect(k2['1,1']!.Settings).toMatchObject({ text: '/compact' });
 		expect(k2['2,1']!.Settings).toMatchObject({ text: '/clear' });
-		expect(k2['3,1']!.Settings).toMatchObject({ keys: 'ctrl+o' });
+		expect(k2['3,1']!.Settings).toMatchObject({ operation: 'transcript', target: 'selected' });
 	});
 
 	it('Agent Focus has the single-session layout', () => {

@@ -39,6 +39,15 @@ describe('inspector hooks view model', () => {
 		expect(vm.explain).toContain('Nothing is uploaded');
 	});
 
+	it('Codex gets its own block, and the explanation names the trust step Codex requires', () => {
+		const vm = api.viewModel({ ...base, agent: 'codex', displayName: 'Codex', status: 'missing' });
+		expect(vm).toMatchObject({ agent: 'codex', title: 'Codex hooks', headline: 'Not installed', tone: 'warn' });
+		expect(ops(vm)).toEqual(['install', 'check']);
+		expect(vm.explain).toContain('~/.codex/hooks.json');
+		expect(vm.explain).toContain('/hooks');
+		expect(vm.explain).toContain('Nothing is uploaded');
+	});
+
 	it('outdated: Update, Remove', () => {
 		const vm = api.viewModel({ ...base, status: 'outdated', details: ['version 1 installed, 2 available'] });
 		expect(vm.headline).toBe('Update available');

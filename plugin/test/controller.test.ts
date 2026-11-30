@@ -88,6 +88,17 @@ describe('action behaviour', () => {
 		expect(alerts).toEqual(['k']);
 	});
 
+	it('routes Transcript through the target adapter and keeps existing custom chords literal', async () => {
+		const { hub, controller, ref } = setup();
+		controller.keyDown(ref('t', 'send-keys', { operation: 'transcript', target: 'attention', keys: 'bad+key' }));
+		controller.keyDown(ref('k', 'send-keys', { label: 'Transcript', keys: 'ctrl+o' }));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(hub.performed).toEqual([
+			{ target: { kind: 'attention' }, command: { type: 'toggleTranscript' } },
+			{ target: { kind: 'selected' }, command: { type: 'sendKeys', keys: ['ctrl+o'] } },
+		]);
+	});
+
 	it('send keys with an invalid chord alerts and sends nothing', async () => {
 		const { hub, controller, ref, alerts } = setup();
 		controller.keyDown(ref('k', 'send-keys', { keys: 'esc warp+9' }));
@@ -182,6 +193,44 @@ describe('action behaviour', () => {
 		controller.forget('m');
 		await vi.advanceTimersByTimeAsync(TALK_HOLD_MS * 2);
 		expect(hub.performed).toEqual([]);
+	});
+
+	it('shows and controls another session’s follow-up from the third segment without switching the selected session', async () => {
+		const { hub, a, b, controller, ref } = setup();
+		const question = { kind: 'question' as const, id: 'item', since: 1, summary: 'Choose a colour', options: ['Blue'] };
+		const waiting = { ...b, phase: 'awaiting_answer' as const, pending: question, followUpQuestions: [question],
+			attention: { reason: 'question' as const, blocking: false, acknowledged: false, since: 1 } };
+		hub.publish({ sessions: [a, waiting] });
+		const dial = ref('third', 'answer-dial');
+		controller.touchTap(dial, false);
+		controller.dialDown(dial);
+		controller.dialRotate(dial, 1, true);
+		controller.dialUp(dial);
+		controller.dialRotate(dial, -1, false);
+		controller.dialDown(dial);
+		controller.dialUp(dial);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(hub.performed.map((x) => x.command)).toEqual([
+			{ type: 'openFollowUp' }, { type: 'navigate', direction: 'right', count: 1 },
+			{ type: 'navigate', direction: 'up', count: 1 }, { type: 'confirm' },
+		]);
+		expect(hub.performed.every((x) => x.target.kind === 'session' && x.target.id === b.id)).toBe(true);
+		expect(hub.snapshot.selectedSessionId).toBe(a.id);
+	});
+
+	it('shows a permission from another session and never confirms a replacement that appeared during the press', async () => {
+		const { hub, a, b, controller, ref, alerts } = setup();
+		const request = { ...b, pending: { kind: 'permission' as const, since: 1 } };
+		hub.publish({ sessions: [a, request] });
+		const dial = ref('third', 'answer-dial');
+		controller.dialDown(dial);
+		controller.dialUp(dial);
+		expect(hub.performed).toEqual([{ target: { kind: 'session', id: b.id }, command: { type: 'confirm' } }]);
+		controller.dialDown(dial);
+		hub.publish({ sessions: [a, { ...request, pending: { ...request.pending, since: 2 } }] });
+		controller.dialUp(dial);
+		expect(alerts).toEqual(['third']);
+		expect(hub.performed).toHaveLength(1);
 	});
 
 	it('answer dial: rotation navigates, pressed rotation goes left/right and suppresses Enter', async () => {

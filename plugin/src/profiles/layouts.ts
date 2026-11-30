@@ -42,10 +42,10 @@ const prompt = (label: string, text: string, icon: string): Placed => ({
 	action: 'send-prompt',
 	settings: { label, text, submit: true, icon, target: 'selected' },
 });
-const keys = (label: string, chords: string, icon: string): Placed => ({
+const transcript: Placed = {
 	action: 'send-keys',
-	settings: { label, keys: chords, icon, target: 'selected' },
-});
+	settings: { operation: 'transcript', label: 'Transcript', icon: 'list', target: 'selected' },
+};
 
 const dials: PageLayout['dials'] = [
 	{ action: 'session-dial' },
@@ -71,7 +71,7 @@ export const PROFILES: ProfileLayout[] = [
 			},
 			{
 				// [ Next waiting ] [ New session ] [ Mode ] [ Overview ]
-				// [ "continue"   ] [ /compact    ] [ /clear ] [ Transcript (ctrl+o) ]
+				// [ "continue"   ] [ /compact    ] [ /clear ] [ Transcript ]
 				name: 'Commands',
 				keys: [
 					[nextWaiting, newSession, mode, overview],
@@ -79,7 +79,7 @@ export const PROFILES: ProfileLayout[] = [
 						prompt('continue', 'continue', 'play'),
 						prompt('/compact', '/compact', 'compress'),
 						prompt('/clear', '/clear', 'broom'),
-						keys('Transcript', 'ctrl+o', 'list'),
+						transcript,
 					],
 				],
 				dials,

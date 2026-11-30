@@ -8,8 +8,10 @@ Po polsku też można: zgłoszenia i pull requesty po polsku są mile widziane.
 
 ## Ideas that need someone
 
-- **More agents.** A Codex adapter is the obvious next one. It is one `AgentAdapter`
-  implementation; nothing else changes (`docs/ARCHITECTURE.md` section 11).
+- **More agents.** Claude Code and Codex are supported. The next one is one `AgentAdapter`
+  implementation (`docs/ARCHITECTURE.md` section 11 says what the Codex one took). For Codex
+  itself: its own voice key (F8), the "Implement this plan?" menu, and showing which agent a
+  session belongs to are open.
 - **More devices.** Layouts and profiles for Stream Deck XL, MK.2, Neo and Mini. The renderer
   and actions are device-independent; profiles and slot paging are not.
 - **More terminals and platforms.** Everything terminal-specific sits behind

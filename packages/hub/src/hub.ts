@@ -24,7 +24,7 @@ import type {
 	TerminalController,
 	TerminalTarget,
 } from '@hat/protocol';
-import { DEFAULT_HUB_SETTINGS, isAwaiting, needsAttention, NULL_LOGGER, resolvePipePath, sessionId, TerminalError } from '@hat/protocol';
+import { currentFollowUp, DEFAULT_HUB_SETTINGS, displayedFollowUp, isAwaiting, needsAttention, NULL_LOGGER, resolvePipePath, sessionId, TerminalError } from '@hat/protocol';
 import { createPipeServer, type PipeServer } from './pipe-server';
 import { reduceSession, type ActivityDraft, type SessionRecord } from './reducer';
 import { attentionQueue, orderSessions } from './snapshot';
@@ -95,7 +95,26 @@ function freezeSession(s: Session): Session {
 		if (s.pending.options) Object.freeze(s.pending.options);
 		Object.freeze(s.pending);
 	}
+	if (s.followUpQuestions) {
+		for (const q of s.followUpQuestions) {
+			if (q.options) Object.freeze(q.options);
+			Object.freeze(q);
+		}
+		Object.freeze(s.followUpQuestions);
+	}
 	return Object.freeze(s);
+}
+
+function visibleSession(s: Session): Session {
+	const question = currentFollowUp(s);
+	if (!question || s.pending || s.phase !== 'working') return s;
+	return freezeSession({
+		...s,
+		phase: 'awaiting_answer',
+		phaseSince: question.since,
+		pending: question,
+		attention: { reason: 'question', since: question.since, blocking: false, acknowledged: false },
+	});
 }
 
 export function mapTerminalError(err: unknown, sessionIdValue?: string): CommandResult {
@@ -148,6 +167,7 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 	for (const a of options.adapters) adapters.set(a.id, a);
 
 	const records = new Map<string, SessionRecord>();
+	const answering = new Map<string, Promise<CommandResult>>();
 	let selectedId: string | null = null;
 	let revision = 0;
 	let snapshot: HubSnapshot;
@@ -201,7 +221,7 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 	}
 
 	function build(): HubSnapshot {
-		const sessions = orderSessions([...records.values()].map((r) => r.session));
+		const sessions = orderSessions([...records.values()].map((r) => visibleSession(r.session)));
 		const snap: HubSnapshot = {
 			revision: ++revision,
 			at: now(),
@@ -548,6 +568,10 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 
 		const adapter = adapters.get(session.agent);
 		if (!adapter) return fail('unsupported', `no adapter for ${session.agent}`, session.id);
+		const question = displayedFollowUp(session);
+		if (question && (NEEDS_DIALOG.has(command.type) || command.type === 'cancel' || command.type === 'openFollowUp')) {
+			return performFollowUp(adapter, session, question.id, command);
+		}
 		let inputs;
 		try {
 			inputs = adapter.encodeCommand(command, session);
@@ -582,25 +606,73 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 		return { ok: true, sessionId: session.id };
 	}
 
+	async function performFollowUp(adapter: AgentAdapter, session: Session, id: string, command: SessionCommand): Promise<CommandResult> {
+		const sid = session.id;
+		const current = () => {
+			const s = records.get(sid)?.session;
+			return s?.phase === 'working' && !s.pending && s.terminal?.pid === session.terminal?.pid && currentFollowUp(s)?.id === id;
+		};
+		const run = async (): Promise<CommandResult> => {
+			if (!current()) return fail('wrong-phase', 'the pending question changed', sid);
+			if (!adapter.answerFollowUp) return fail('unsupported', 'this agent cannot answer queued questions', sid);
+			try {
+				// A preceding dial turn may have updated the displayed option while this command waited.
+				const latest = records.get(sid)!.session;
+				const result = await adapter.answerFollowUp(command, visibleSession(latest), terminal, current);
+				const record = records.get(sid);
+				if (result && record?.session.followUpQuestions && current()) {
+					const questions = record.session.followUpQuestions.map((q) => q.id === result.id ? { ...q, selectedOption: result.selected } : q);
+					setRecord(sid, { ...record, session: { ...record.session, activeFollowUpId: result.id, followUpQuestions: questions } });
+				}
+				return { ok: true, sessionId: sid };
+			} catch (err) {
+				return mapTerminalError(err, sid);
+			}
+		};
+		const previous = answering.get(sid);
+		const next = previous ? previous.then(run, run) : run();
+		answering.set(sid, next);
+		try {
+			return await next;
+		} finally {
+			if (answering.get(sid) === next) answering.delete(sid);
+		}
+	}
+
 	async function performVoice(session: Session, action: 'start' | 'stop' | 'toggle'): Promise<CommandResult> {
-		const activeHere = voice.activeSessionId === session.id;
-		const wantStart = action === 'start' || (action === 'toggle' && !activeHere);
-		if (!wantStart) {
-			await voice.stop();
+		if (action === 'stop') {
+			try {
+				await voice.stop(session.id);
+			} catch (err) {
+				return mapTerminalError(err, session.id);
+			}
 			return { ok: true, sessionId: session.id };
+		}
+		// An agent may bring its own push-to-talk key, or declare that it has no dictation to drive.
+		const adapter = adapters.get(session.agent);
+		const native = adapter?.nativeVoice;
+		if (settings.voice.provider === 'agent-native' && native?.screenState && isAwaiting(session)) {
+			return fail('wrong-phase', 'close the dialog before starting voice', session.id);
+		}
+		if (native === null && settings.voice.provider === 'agent-native') {
+			return fail(
+				'unsupported',
+				`${adapter?.displayName ?? session.agent} has no dictation the deck can start; choose Windows voice typing or a hotkey in the plugin settings`,
+				session.id,
+			);
 		}
 		const tt = terminalTarget(session);
 		if (!tt) return fail('no-terminal', 'the session has no known terminal process', session.id);
 		if (!safeAvailable()) return fail('unavailable', 'the terminal bridge is not running', session.id);
 		try {
-			await voice.start(session.id, tt);
+			await voice.start(session.id, tt, native ?? undefined, action === 'toggle');
 		} catch (err) {
 			return mapTerminalError(err, session.id);
 		}
 		// The session may have ended while the first key was being sent.
 		const now2 = records.get(session.id)?.session;
 		if (!now2 || now2.phase === 'ended' || !running) {
-			await voice.stop();
+			await voice.stop(session.id, true);
 			return fail('wrong-phase', 'the session ended', session.id);
 		}
 		return { ok: true, sessionId: session.id };
@@ -632,6 +704,12 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 		let lastEnd = -Infinity;
 		/** An early run was requested while one was in flight. */
 		let rerun = false;
+		/** The next run asks every adapter, due or not (the first run, and every run requested early). */
+		let everyone = true;
+		/** The run in flight asks every adapter. */
+		let inFlightEveryone = false;
+		/** When each adapter's last discovery finished (or failed). */
+		const lastDone = new Map<string, number>();
 		const misses = new Map<string, number>();
 		/** Last error message per adapter, to log each distinct failure once. */
 		const discoverErrors = new Map<string, string>();
@@ -644,21 +722,33 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 		}
 
 		/**
-		 * Adaptive cadence. Polling is the only way to learn that a dialog was answered with Esc at
-		 * the keyboard (no hook fires) and the only source for sessions without an event stream, so
-		 * those states use the fast interval (discoverIntervalMs). Streamed working sessions report
-		 * nearly everything themselves (2x); when nothing runs, polling only finds new or dead
-		 * sessions (6x, 30 s with the default).
+		 * Adaptive cadence, per adapter and from that agent's own sessions. Polling is the only way
+		 * to learn that a dialog was answered with Esc at the keyboard (no hook fires) and the only
+		 * source for sessions without an event stream, so those states use the fast interval
+		 * (discoverIntervalMs). Streamed working sessions report nearly everything themselves (2x);
+		 * when nothing runs, polling only finds new or dead sessions (6x, 30 s with the default).
+		 * An adapter whose new sessions are found by polling alone stays at the fast interval.
 		 */
-		function cadence(): number {
+		function cadence(adapter: AgentAdapter): number {
 			const base = settings.discoverIntervalMs;
+			if (adapter.discoverSteadily === true) return base;
 			let working = false;
 			for (const { session } of records.values()) {
-				if (session.phase === 'ended') continue;
+				if (session.agent !== adapter.id || session.phase === 'ended') continue;
 				if (session.discoveredOnly || isAwaiting(session)) return base;
 				if (session.phase === 'working') working = true;
 			}
 			return base * (working ? cadenceFactors.working : cadenceFactors.idle);
+		}
+
+		/** Milliseconds until the first adapter is due again (0 for one that never ran). */
+		function nextDue(): number {
+			const t = now();
+			let delay = Infinity;
+			for (const adapter of discoverers()) {
+				delay = Math.min(delay, Math.max(0, (lastDone.get(adapter.id) ?? -Infinity) + cadence(adapter) - t));
+			}
+			return delay === Infinity ? settings.discoverIntervalMs : delay;
 		}
 
 		function schedule(delay: number): void {
@@ -680,17 +770,35 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 			timerAt = Infinity;
 		}
 
+		/** A timer may fire a moment early: an adapter due within this many ms is asked now. */
+		const DUE_SLACK_MS = 20;
+
+		/**
+		 * One pass. A pass on the timer asks the adapters that are due; the first pass and every pass
+		 * requested early (soon, runEveryone) ask all of them.
+		 */
 		async function run(): Promise<void> {
 			if (inFlight) return inFlight;
+			const all = everyone;
+			everyone = false;
+			const t = now();
+			const due = discoverers().filter((a) => all || t - (lastDone.get(a.id) ?? -Infinity) >= cadence(a) - DUE_SLACK_MS);
+			if (due.length === 0) {
+				// The timer was set for an interval that has grown since (a turn ended): nobody to ask yet.
+				schedule(nextDue());
+				return;
+			}
+			inFlightEveryone = all;
 			inFlight = (async () => {
 				try {
-					for (const adapter of discoverers()) {
+					for (const adapter of due) {
 						if (!running) break;
 						const startedAt = now();
 						let list: DiscoveredSession[];
 						try {
 							list = await withTimeout(adapter.discover!(), discoverTimeoutMs);
 						} catch (err) {
+							lastDone.set(adapter.id, now());
 							// A failing discovery leaves sessions without an event stream invisible, so it is
 							// reported once per distinct error rather than hidden at debug level.
 							const message = (err instanceof Error ? err.message : String(err)).slice(0, 300);
@@ -708,8 +816,8 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 							discoverCounts.set(adapter.id, found);
 							logger.info(`hub: session discovery for ${adapter.id} sees ${found} session(s)`);
 						}
-						if (!running) break;
-						await reconcile(adapter.id, Array.isArray(list) ? list : [], startedAt);
+						if (running) await reconcile(adapter.id, Array.isArray(list) ? list : [], startedAt);
+						lastDone.set(adapter.id, now());
 					}
 				} finally {
 					lastEnd = now();
@@ -717,10 +825,17 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 					refreshTerminalHealth();
 					const again = rerun;
 					rerun = false;
-					schedule(again ? discoverMinGapMs : cadence());
+					schedule(again ? discoverMinGapMs : nextDue());
 				}
 			})();
 			return inFlight;
+		}
+
+		/** A pass over every adapter, now: after the one in flight when that one skips some. */
+		function runEveryone(): Promise<void> {
+			if (inFlight) return inFlightEveryone ? inFlight : inFlight.then(runEveryone);
+			everyone = true;
+			return run();
 		}
 
 		async function reconcile(agent: string, list: DiscoveredSession[], startedAt: number): Promise<void> {
@@ -786,6 +901,7 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 			/** Requests an early run, no sooner than the minimum gap after the last one. */
 			soon(delay = 0): void {
 				if (!enabled()) return;
+				everyone = true;
 				if (inFlight) {
 					rerun = true;
 					return;
@@ -795,18 +911,17 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 			},
 			reschedule(): void {
 				cancel();
+				everyone = true;
 				if (!inFlight) schedule(Math.min(settings.discoverIntervalMs, 1_000));
 			},
 			/**
 			 * Called after every state change: when the required cadence went up (for example a
 			 * dialog opened while the hub was in its 30 s idle sleep), the next run moves forward to
-			 * lastEnd + the new interval. A lower cadence simply applies after the next run.
+			 * that adapter's last run + the new interval. A lower cadence simply applies after the next run.
 			 */
 			cadenceChanged(): void {
 				if (!enabled() || inFlight || lastEnd === -Infinity) return;
-				const t = now();
-				const due = lastEnd + cadence();
-				schedule(Math.max(0, due - t, discoverMinGapMs - (t - lastEnd)));
+				schedule(Math.max(nextDue(), discoverMinGapMs - (now() - lastEnd)));
 			},
 			/** Delay the next run is (or would be) scheduled with: for tests and the monitor. */
 			get nextRunIn(): number | null {
@@ -815,7 +930,7 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 			forget(id: string): void {
 				misses.delete(id);
 			},
-			run,
+			run: runEveryone,
 			get inFlight() {
 				return inFlight;
 			},
@@ -941,8 +1056,7 @@ export function createHubInternal(options: HubInternalOptions): HubInternal {
 	async function stop(): Promise<void> {
 		if (!running) return;
 		running = false;
-		voice.abortNow();
-		await voice.stop();
+		await voice.shutdown();
 		discovery.stop();
 		if (integrationTimer !== null) timers.clearTimeout(integrationTimer);
 		integrationTimer = null;

@@ -18,12 +18,14 @@
 
 	let actionId = '';
 	let target = 'selected';
+	let operation = 'chords';
 
 	function applyVisibility() {
 		for (const el of document.querySelectorAll('[data-actions]')) {
 			const ids = el.getAttribute('data-actions').split(/\s+/);
 			const when = el.getAttribute('data-when-target');
-			el.hidden = !ids.includes(actionId) || (when !== null && when !== target);
+			const whenOperation = el.getAttribute('data-when-operation');
+			el.hidden = !ids.includes(actionId) || (when !== null && when !== target) || (whenOperation !== null && whenOperation !== operation);
 		}
 	}
 
@@ -130,18 +132,21 @@
 		else if (ev.payload.event === HOOKS_EVENT) renderHooks(ev.payload);
 	});
 
-	streamDeckClient.didReceiveSettings.subscribe(function (ev) {
-		const settings = (ev && ev.payload && ev.payload.settings) || {};
+	function applySettings(settings) {
 		target = typeof settings.target === 'string' ? settings.target : 'selected';
+		operation = settings.operation === 'transcript' ? 'transcript' : 'chords';
 		applyVisibility();
+	}
+
+	streamDeckClient.didReceiveSettings.subscribe(function (ev) {
+		applySettings((ev && ev.payload && ev.payload.settings) || {});
 	});
 
 	streamDeckClient.getConnectionInfo().then(function (info) {
 		const uuid = (info && info.actionInfo && info.actionInfo.action) || '';
 		actionId = uuid.startsWith(PREFIX) ? uuid.slice(PREFIX.length) : '';
 		const settings = (info && info.actionInfo && info.actionInfo.payload && info.actionInfo.payload.settings) || {};
-		target = typeof settings.target === 'string' ? settings.target : 'selected';
-		applyVisibility();
+		applySettings(settings);
 		requestStatus();
 		setInterval(requestStatus, 2000);
 		// Hooks state once per opening (the plugin checks the files only when asked).

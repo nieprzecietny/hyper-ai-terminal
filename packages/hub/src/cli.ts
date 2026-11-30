@@ -8,6 +8,7 @@
  *   npx tsx packages/hub/src/cli.ts integration status|install|uninstall [--dry-run] [--claude-home <dir>] [--bridge-dir <dir>] [--source <dir>] [--confirm]
  *   npx tsx packages/hub/src/cli.ts integration write-plugin-files   (regenerates integrations/claude-code/plugin from the embedded definitions)
  *   npx tsx packages/hub/src/cli.ts integration statusline-status|statusline-install|statusline-uninstall [...same flags]   (optional)
+ *   npx tsx packages/hub/src/cli.ts integration status|install|uninstall --agent codex [--dry-run] [--codex-home <dir>] [--bridge-dir <dir>] [--confirm]
  *   <json> | npx tsx packages/hub/src/cli.ts emit --agent claude-code --kind hook [--wait <ms>]
  *
  * Pipe: HAT_PIPE or --pipe <name>. Using the real per-user pipe (the Stream Deck plugin's hub)
@@ -18,6 +19,7 @@ import { execFile } from 'node:child_process';
 import type { ProcessRef } from '@hat/protocol';
 import { PIPE_ENV_OVERRIDE, resolvePipePath } from '@hat/protocol';
 import { createClaudeIntegration, defaultClaudeHome } from './adapters/claude-code/integration';
+import { createCodexIntegration, defaultCodexHome } from './adapters/codex/integration';
 import { writeRepoPluginFiles } from './adapters/claude-code/repo-plugin-files';
 import { envelopeLine, makeEnvelope, sendLine } from './dev/envelope';
 import { runMonitor } from './dev/monitor';
@@ -155,7 +157,31 @@ async function cmdMonitor(args: Args): Promise<void> {
 	});
 }
 
+/** `integration ... --agent codex`: the Codex side (hooks.json entries and the emitter folder). */
+async function cmdCodexIntegration(args: Args): Promise<void> {
+	const action = args.positional[1] ?? 'status';
+	const home = args.flags.get('codex-home');
+	const dryRun = args.flags.get('dry-run') === true;
+	const codexHome = typeof home === 'string' ? home : defaultCodexHome();
+	if ((action === 'install' || action === 'uninstall') && typeof home !== 'string' && !dryRun && args.flags.get('confirm') !== true) {
+		throw new Error(`${action} into the real Codex home (${codexHome}) needs --confirm (or use --dry-run / --codex-home <dir>)`);
+	}
+	const bridgeDir = args.flags.get('bridge-dir');
+	const integration = createCodexIntegration({ codexHome, ...(typeof bridgeDir === 'string' ? { bridgeDir } : {}) });
+	const actions: Record<string, () => Promise<{ status: string; details: string[] }>> = {
+		status: () => integration.status(),
+		install: () => integration.install({ dryRun }),
+		uninstall: () => integration.uninstall({ dryRun }),
+	};
+	const run = actions[action];
+	if (!run) throw new Error(`unknown integration action "${action}" for codex (${Object.keys(actions).join(' | ')})`);
+	const report = await run();
+	console.log(`codex integration: ${report.status}${dryRun ? ' (dry run)' : ''}`);
+	for (const d of report.details) console.log(`  ${d}`);
+}
+
 async function cmdIntegration(args: Args): Promise<void> {
+	if (args.flags.get('agent') === 'codex') return cmdCodexIntegration(args);
 	const action = args.positional[1] ?? 'status';
 	const home = args.flags.get('claude-home');
 	const dryRun = args.flags.get('dry-run') === true;

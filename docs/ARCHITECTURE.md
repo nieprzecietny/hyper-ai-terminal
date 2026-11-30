@@ -1,9 +1,10 @@
 # Hyper AI Terminal — architecture and build plan
 
 A Stream Deck + control surface for AI coding agents that run in Windows Terminal.
-The first and only supported agent is **Claude Code**. One seam, `AgentAdapter`, keeps the
-rest of the system agent-agnostic so that another agent (for example Codex) can be added
-later without touching the hub, the terminal layer, the renderer or the plugin.
+Two agents are supported: **Claude Code**, the first and the reference, and **Codex**
+(OpenAI's Codex CLI). One seam, `AgentAdapter`, keeps the rest of the system agent-agnostic:
+Codex was added as an adapter, without touching the terminal layer, the renderer or the
+plugin's actions (section 11).
 
 Nothing in this project is published or uploaded anywhere. Everything runs on the local machine.
 
@@ -20,7 +21,7 @@ Nothing in this project is published or uploaded anywhere. Everything runs on th
 - Ships ready to use: bundled profiles for the Stream Deck +, and every action is also in the
   action list with a property inspector so the layout can be rearranged.
 
-Out of scope: any Codex implementation, any cloud service, macOS support.
+Out of scope: any cloud service, macOS support.
 
 ## 2. Reference environment (verified 2026-11-29)
 
@@ -60,8 +61,8 @@ and `waitingFor` when waiting. Hook child processes inherit `WT_SESSION` from th
 | Component | Path | Language | Role |
 | --- | --- | --- | --- |
 | Protocol | `packages/protocol` | TypeScript, types + tiny pure helpers | The contract. Everything else depends on it. |
-| Hub | `packages/hub` | TypeScript | Named-pipe ingest, session state machine, adapter registry, command routing, voice, discovery/reconciliation, simulator. Contains the Claude Code adapter. |
-| Claude integration | `integrations/claude-code` | JSON + scripts | Claude Code plugin folder with the hooks, plus install/uninstall/doctor. |
+| Hub | `packages/hub` | TypeScript | Named-pipe ingest, session state machine, adapter registry, command routing, voice, discovery/reconciliation, simulator. Contains the Claude Code and Codex adapters (`src/adapters`), each with its hook installer. |
+| Claude integration | `integrations/claude-code` | JSON + scripts | Claude Code plugin folder with the hooks, plus install/uninstall/doctor. (Codex needs no folder here: its installer writes entries into Codex's own `hooks.json`.) |
 | Native bridge | `native/bridge` | C#, .NET Framework 4.8 | `hat-bridge.exe`: `emit` (hook → pipe), `serve` (console input injection, window/tab focus and enumeration, global keys). |
 | Terminal controller | `packages/terminal` | TypeScript | `TerminalController` implementation that drives `hat-bridge.exe serve`. |
 | Renderer | `packages/render` | TypeScript | Pure functions: view model + time → SVG for keys (144x144) and strip segments (200x100). Static icon assets. |
@@ -78,7 +79,7 @@ tsconfig.base.json, vitest.config.ts
 docs/                   this file, research digests
 scripts/                install / uninstall
 packages/protocol/      the contract
-packages/hub/           hub + Claude Code adapter + simulator
+packages/hub/           hub + Claude Code and Codex adapters + simulator
 integrations/           Claude Code plugin with hooks, installer
 native/bridge/          hat-bridge.exe
 packages/terminal/      TerminalController over the bridge
@@ -108,7 +109,7 @@ Rules of the road:
 The TypeScript contract is `packages/protocol/src`. Read it first. Factory functions that the
 plugin composes are already stubbed with their final signatures:
 
-- `createHub(options: HubOptions): Hub` and `createClaudeCodeAdapter(): AgentAdapter` in `@hat/hub`
+- `createHub(options: HubOptions): Hub`, `createClaudeCodeAdapter(): AgentAdapter` and `createCodexAdapter(): AgentAdapter` in `@hat/hub`
 - `createWindowsTerminalController(options): TerminalController` in `@hat/terminal`
 - `createRenderer(): Renderer` in `@hat/render`
 
@@ -157,6 +158,17 @@ hat-bridge.exe serve          (JSON lines on stdin/stdout, private to packages/t
   `${CLAUDE_PLUGIN_ROOT}/bin/hat-bridge.exe emit --agent claude-code --kind hook` in exec form,
   `async` with a 10 s timeout, except `SessionEnd`, which is synchronous (5 s timeout) because an
   async SessionEnd can be cut off when Claude Code exits.
+- The Codex integration (`packages/hub/src/adapters/codex`) adds one entry per hook event to
+  Codex's user hooks file, `<codex home>/hooks.json`, and copies the bridge to
+  `<codex home>/hyper-ai-terminal/bin/`. The file may hold the user's own hooks: only entries
+  whose command is this project's emitter are added, replaced or removed, and the file as it
+  was is saved under `<codex home>/hyper-ai-terminal/backups/` before every change. The
+  entries run `<that folder>\hat-bridge.exe emit --agent codex --kind hook` (Codex runs hook
+  commands through PowerShell on Windows; a path with spaces is written with the call
+  operator). All are `async` with a 10 s timeout except `SessionEnd`, which is synchronous
+  (3 s, Codex's maximum) because Codex cancels background hooks when a session ends.
+  **Codex skips a new or changed hook until the user has trusted it with `/hooks`**; the
+  installer cannot do that step and every report says so.
 
 ### 5.3 Build outputs that other components consume
 
@@ -203,13 +215,52 @@ Claude Code specifics the adapter must handle (details in `docs/research/claude-
   session registry (`<claude home>/sessions/<pid>.json`, readable even when the sessions run
   elevated and the plugin does not) and uses `claude agents --json` as fallback and as a
   cross-check at most once a minute (it sees nothing across integrity levels). The cadence is
-  adaptive: `discoverIntervalMs` while any session is `awaiting_*` or `discoveredOnly`, 2x
-  while streamed sessions are `working`, 6x when everything is idle or there is no session;
-  a phase change that needs a faster cadence brings the next run forward at once.
+  adaptive and per adapter, from that agent's own sessions: `discoverIntervalMs` while any is
+  `awaiting_*` or `discoveredOnly`, 2x while streamed sessions are `working`, 6x when
+  everything is idle or there is no session; a phase change that needs a faster cadence
+  brings the next run forward at once. An adapter that sets `discoverSteadily` (Codex) is
+  asked at `discoverIntervalMs` always.
 - `PreToolUse` fires before the permission dialog. Sub-agent events arrive interleaved with
   the main conversation (`agent_id` present); they must not resolve a pending permission.
 - The `Notification` hook with `permission_prompt` fires only after about 6 s, so the
   `PermissionRequest` hook is the primary signal.
+
+Codex specifics (details in `docs/research/codex.md`):
+
+- There is no list of live sessions, and in the terminal UI `SessionStart` fires with the
+  first prompt, not when Codex opens. So `discover()` lists the terminal UI processes
+  themselves (`windows.ts`, from the bridge's `findProcesses`): a Codex window is a
+  `discoveredOnly` idle session as soon as it is open, under an id made from the process.
+  When the first hook of the conversation in that window arrives, the adapter sends its
+  events under that same id, so the deck keeps one key for it. A window is listed only when
+  it is the one terminal UI in its folder, the same certainty rule as below. The entries
+  carry no status: what a session does comes from hooks alone. Polling is the only way a new
+  window is found, hence `discoverSteadily`; a listing costs a few milliseconds. Sessions
+  that are not listed are checked by the hub through their process, as before.
+- **The process that runs the hooks is not always the terminal.** A plain `codex` uses a
+  shared background server (`codex.exe app-server ...`) once one is installed; the terminal UI
+  is then a client, and the server runs the agent and the hooks. The emitter's process chain
+  leads to the server, which has no console, and its `WT_SESSION` is not the user's tab. The
+  adapter therefore asks the bridge for the `codex.exe` processes (`findProcesses`: command
+  line and current directory) and reports as the session's terminal the one terminal UI
+  process that works in the session's folder. None or several: no terminal, so keys are
+  refused (`no-terminal`) rather than typed into the wrong session. With `codex --no-daemon`
+  the terminal runs the agent itself and the hook's own chain is used (`terminals.ts`).
+- Codex reports interruptions itself: the `Interrupt` hook fires for Esc during a turn and for
+  Esc on an approval dialog. Nothing reports an approval that was granted at the keyboard; the
+  `PostToolUse` of the approved call resolves it.
+- `PreToolUse` and `PermissionRequest` of one call start at the same moment and the hooks run
+  in the background, so they arrive in either order with emitter times a few milliseconds
+  apart or equal. The adapter matches an approval to its completion using the turn, agent,
+  tool and arguments. The reducer keeps the request on the deck while parallel tools run.
+  Blocking question completions carry their tool call ID.
+- Questions (`request_user_input`, Plan mode) arrive as a tool call with their options.
+  For `request_user_input_async`, PostToolUse acknowledges delivery. The hub keeps
+  the offered questions in call and index order while normal tool activity continues.
+  A blocking permission or question takes priority on the deck. A structured
+  UserPromptSubmit removes the answered IDs, and turn end retires the queue.
+  The "Implement this plan?" menu that follows a proposed plan is reported by no hook.
+- Hook payloads carry no session name, context window, cost or rate limits.
 
 ## 7. Commands and input
 
@@ -228,6 +279,19 @@ dialog Esc also ends the turn. `navigate` sends Up/Down/Left/Right. `cycleMode` 
 sends Ctrl+O (not verified). `scroll` uses `TerminalController.scroll` (the terminal's own
 scrollback).
 
+Codex key map as built (v0.172.0, verified the same way): `approve` sends "y" ("Yes,
+proceed"); `approve` with scope `session` sends "p" ("Yes, and don't ask again for commands
+that start with …"), which Codex offers for some commands only and ignores otherwise (the
+hook does not say which, so no effect is assumed); for questions `approve` and `confirm` send
+Enter. `deny`, `cancel` and `interrupt` send Esc; on an approval dialog Esc also ends the turn.
+`cycleMode` sends Shift+Tab (Default and Plan mode). `toggleTranscript` sends Ctrl+T.
+For queued questions the adapter reads the visible input panel, opens it with Shift+Left
+when collapsed and checks the question title before sending Up, Down or Enter. It reports
+the highlighted option to the Answer strip after rotation. `sendText` differs from Claude Code in two ways that only
+a live session showed: Codex takes an Enter that follows typed text within about 100 ms for a
+line break of a paste, so the adapter waits 300 ms before Enter; and bracketed paste is not
+understood, so multi-line text is typed line by line with Ctrl+J between the lines.
+
 Guards: `approve`, `deny`, `confirm` and `navigate` act only while the target is in an
 `awaiting_*` phase, and `interrupt` only while it is `working`. `sendText` and `cycleMode` are
 refused while a dialog is open (typed digits would pick options). Ended sessions accept only
@@ -238,14 +302,19 @@ whenever the target resolved, also on failure.
 Claude Code fires no hook when a dialog is answered or declined with Esc, or a turn is
 interrupted, so after a delivered command the hub applies the adapter's `commandEffects`
 (approve: dialog resolved; deny on a permission dialog: resolved and turn ended; interrupt:
-turn ended) and asks `discover()` to confirm soon.
+turn ended) and asks `discover()` to confirm soon. The Codex adapter applies the same effects
+so that the deck reacts at once; Codex's own `PostToolUse` or `Interrupt` hook confirms them.
 
 Voice (`VoiceSettings`), three providers behind one interface:
 
-- `agent-native` (default): Claude Code's own dictation. The hub injects the push-to-talk key
+- `agent-native` (default): the session agent's voice control. For Claude Code the hub injects the push-to-talk key
   (default Space) into the session's console: repeatedly while held in `hold` mode, once at
   start and once at stop in `tap` mode. Works without focusing the tab. Needs `/voice`
-  enabled in Claude Code and a claude.ai sign-in.
+  enabled in Claude Code and a claude.ai sign-in. An adapter can bring its own key and mode
+  (`AgentAdapter.nativeVoice`) or declare voice unsupported (`null`). The Codex binding
+  uses F8 and a screen-state check. Start and stop inspect its composer, toggle only when
+  needed and verify the resulting state. The visible call controls distinguish an active
+  conversation from an idle composer. An unreadable screen or failed stop alerts the user.
 - `windows-voice-typing`: focus the session's tab, then Win+H.
 - `hotkey`: focus the tab, then press or hold a configurable global chord (for third-party
   dictation tools). Modifier-only chords such as "ctrl+win" are allowed here; they are never
@@ -282,11 +351,14 @@ Dials (`Controllers: ["Encoder"]`), each draws its own 200x100 touch strip segme
 | --- | --- | --- | --- | --- |
 | `session-dial` | move the selection | focus the selected session | focus; long touch: next waiting | selected session card, position `2/5` |
 | `terminal-dial` | previous/next tab | next window | focus that window | window and tab titles, tab position |
-| `answer-dial` | Up / Down in the dialog (pressed + rotate: Left / Right) | Enter | long touch: Esc | pending request: tool, detail, options |
+| `answer-dial` | select an option, hold and turn to change Codex follow-up questions or move horizontally in other dialogs | submit the choice | tap to open a follow-up, long touch to cancel a regular dialog | session, question position and highlighted choice for follow-ups, or the pending dialog |
 | `activity-dial` | scroll the transcript | toggle transcript view | none | live activity ticker, context bar when known |
 
 Targets: actions that act on a session take a `target` setting: `selected` (default),
 `attention` (head of the attention queue) or a fixed slot.
+When the selected session has no dialog, Answer displays the first question or permission request
+in the attention queue. Its display and input handlers use the same target. The hub
+serializes navigation per session and checks the pending question before sending keys.
 
 A plugin cannot draw across the whole strip, only inside each dial's segment. A strip-wide
 attention effect is produced by all four dial actions rendering the same time-based band
@@ -306,7 +378,7 @@ with a phase offset derived from their column (`StripState` in the protocol).
 
 ```
 [ Next waiting ] [ New session ] [ Mode ] [ Overview ]
-[ "continue"   ] [ /compact    ] [ /clear ] [ Transcript (ctrl+o) ]
+[ "continue"   ] [ /compact    ] [ /clear ] [ Transcript ]
 ( Session )( Tabs   )( Answer )( Activity )
 ```
 
@@ -347,10 +419,14 @@ on a developer's machine. These rules apply to people and to AI agents working o
    changes, no title changes on them. Live tests spawn their own Windows Terminal window
    (`wt -w <unique name> ...`), act only on processes they started, and close what they opened.
 2. Global key simulation (`SendInput`) only when the foreground window is the test's own window.
-3. Tests and tools must not modify the real `~/.claude` (settings, plugins, key bindings),
-   must not install into the Stream Deck app, restart or quit it, or change existing Stream
-   Deck profiles. Use a temporary Claude home (`--claude-home`), a private pipe (`HAT_PIPE`)
-   and `--dry-run`. Installing for real is a deliberate step: `scripts/install.ps1`.
+3. Tests and tools must not modify the real `~/.claude` (settings, plugins, key bindings) or
+   the real `~/.codex` (`hooks.json`, `config.toml`, trusted folders), must not install into
+   the Stream Deck app, restart or quit it, or change existing Stream Deck profiles. Use a
+   temporary home (`--claude-home`, `--codex-home`), a private pipe (`HAT_PIPE`) and
+   `--dry-run`. A live Codex session for a test gets its hooks as `-c hooks.<Event>=...`
+   overrides with `--dangerously-bypass-hook-trust`, in a folder Codex already trusts (a new
+   folder makes Codex ask, and saves the answer in the real config). Installing for real is a
+   deliberate step: `scripts/install.ps1`, or the Install button in the plugin settings.
 4. The product sends nothing off the machine: no telemetry, no uploads. Keep it that way.
    Hook payloads contain prompts and code; never log their contents above debug level.
 5. The hook emitter must be invisible to Claude Code: exit code 0, no output, no blocking.
@@ -403,11 +479,34 @@ plugin with the real hub, bridge and renderer, linking it into the Stream Deck a
 installing the Claude Code hooks, and testing with real sessions. Most of what section 9a
 records was found in phase 2, which is the argument for testing on the real thing.
 
-## 11. Adding another agent later (for example Codex)
+## 11. Adding another agent
 
 1. Implement `AgentAdapter` (`packages/protocol/src/adapter.ts`): `normalize` raw events into
-   `AgentEvent`s, `encodeCommand` for that agent's key map, optionally `discover`.
+   `AgentEvent`s, `encodeCommand` for that agent's key map, optionally `commandEffects`,
+   `discover`, `nativeVoice` and an `integration` that installs the agent-side hooks.
 2. Make the agent call `hat-bridge.exe emit --agent <id> --kind <kind>` from whatever hook or
    notify mechanism it has (`--payload-arg` covers agents that pass JSON as an argument).
-3. Register the adapter where the plugin creates the hub. Hub, terminal layer, renderer and
-   actions need no change: they only see `Session` and `AgentEvent`.
+3. Register the adapter where the plugin creates the hub (`plugin/src/plugin.ts`). Hub,
+   terminal layer, renderer and actions need no change: they only see `Session` and
+   `AgentEvent`. The plugin settings show an install block for every adapter that has an
+   `integration`.
+
+Codex was added this way on 2026-11-30 (`packages/hub/src/adapters/codex`). What it took
+beyond the three steps is worth knowing before the next agent:
+
+- One additive field in the contract, `AgentAdapter.nativeVoice`, because the global voice
+  key (Space, Claude Code's) means plain text to another agent.
+- Time with real sessions. The hook documentation gave the events; the key map, the shell
+  that runs hooks on Windows, the pause Codex needs between typed text and Enter, the fact
+  that bracketed paste is not understood, and the race between two hooks of one call came
+  only from driving a live session and reading its screen (`hat-bridge.exe read-screen`).
+  Record such findings in `docs/research/<agent>.md` and keep a recorded session as a fixture.
+- A test on the developer's own session, started the way they start it. Every session above
+  was started by a test with config overrides, and those happen to run the agent inside the
+  terminal. A plain `codex` runs it in a background server, so on the real deck the session
+  had no terminal at all. That took one more bridge operation (`findProcesses`) and
+  `terminals.ts`.
+- The developer opening a window and looking at the deck. Codex reports nothing before the
+  first prompt, which the research had written down as a limitation; in use it read as "the
+  session is missing". That took `windows.ts`, a second additive field
+  (`AgentAdapter.discoverSteadily`) and a per-adapter discovery cadence in the hub.

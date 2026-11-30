@@ -19,7 +19,7 @@ the build fails with a clear message.
 | `emit --agent <id> --kind <kind> [--payload-arg <json>] [--pipe <name>] [--wait <ms>]` | Hook to pipe (ARCHITECTURE.md 5.2) |
 | `statusline --agent <id> [--pipe <name>] [-- <command> [args...]]` | Forwards the status line JSON, then runs the original command |
 | `serve` | JSON lines on stdin/stdout, driven by `packages/terminal` |
-| `list-windows`, `console-info`, `focus`, `send-keys`, `send-text`, `send-paste`, `select-tab`, `focus-window`, `cycle-tab`, `cycle-window`, `open`, `scroll`, `global-keys`, `is-alive`, `pipe-name`, `version` | One-shot debug versions of the serve operations; they print JSON |
+| `list-windows`, `console-info`, `focus`, `send-keys`, `send-text`, `send-paste`, `select-tab`, `focus-window`, `cycle-tab`, `cycle-window`, `open`, `scroll`, `global-keys`, `is-alive`, `find-processes`, `pipe-name`, `version` | One-shot debug versions of the serve operations; they print JSON |
 | `readkeys`, `read-screen`, `set-title`, `send-records`, `foreground`, `activate`, `minimize`, `uia-dump` | Test and diagnostic helpers. Use them only on consoles and windows you started. |
 
 `hat-bridge help` lists the arguments.
@@ -71,6 +71,7 @@ Error codes are the protocol's `TerminalErrorCode` values: `target-not-found`, `
 | --- | --- | --- |
 | `ping` | | `{version, protocol, pid}` |
 | `isAlive` | `pid` | `{alive, name, startedAtFileTime}` (name lower-cased, FILETIME as a decimal string, null when unknown) |
+| `findProcesses` | `name` (an image file name such as `codex.exe`, never a path) | `[{pid, parentPid, name, startedAtFileTime, cwd, commandLine, hasConsole}]`; `cwd`, `commandLine` and `hasConsole` are null for a process that cannot be read |
 | `sendInput` | `pid`, `input`: `[{kind:"keys",keys:[chord]}, {kind:"text",text}, {kind:"paste",text}, {kind:"delay",ms}]` | `{records}` |
 | `focus` | `pid` | `{windowFocused, tabSelected, windowId, tabIndex, method, elapsedMs}` |
 | `listWindows` | | `[{id, title, isForeground, tabs:[{index,title,isSelected}], zOrder, minimized, elevated}]`, sorted by handle (stable) |
@@ -188,6 +189,21 @@ automatically after `maxHoldMs` (default 120 s). The controller also re-releases
 restarted bridge after a crash. Proven live: a held Ctrl+F13 was released when the bridge stopped.
 
 **isAlive.** `OpenProcess(QUERY_LIMITED)` + `GetExitCodeProcess`, plus `QueryFullProcessImageNameW` and `GetProcessTimes` for the image name and creation time. Access denied counts as alive, and the name then comes from a Toolhelp snapshot.
+
+**findProcesses.** A Toolhelp snapshot filtered by image name. For each match the current directory
+and the command line come from the process parameters: `NtQueryInformationProcess` gives the PEB
+address, `ReadProcessMemory` reads `PEB.ProcessParameters` (offset 0x20 on x64), then the
+`CurrentDirectory.DosPath` (0x38) and `CommandLine` (0x70) strings. `hasConsole` is the
+`ConsoleHandle` field (0x10) of the same structure: non-zero for a process attached to a
+console, zero for a windowed program and for a detached process. Checked on a real machine: true
+for `powershell.exe`, `claude.exe` and a Codex terminal UI; false for `explorer.exe`,
+`notepad.exe`, `chrome.exe`, `WindowsTerminal.exe`, `OpenConsole.exe` and Codex's background
+server. All of that needs `PROCESS_QUERY_INFORMATION | PROCESS_VM_READ`, which a medium-integrity
+bridge gets on the same user's non-elevated processes only; for anything else, and for 32-bit
+processes, the three values are null. The Codex adapter uses the operation to list Codex windows
+before their first prompt and to find the terminal of a session whose agent runs in Codex's
+background server: nothing is written to the other process. Measured: about 2 ms for three
+`codex.exe` processes.
 
 ## Integrity levels (elevated terminals)
 

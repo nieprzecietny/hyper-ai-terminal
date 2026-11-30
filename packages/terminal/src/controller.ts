@@ -39,10 +39,34 @@ export interface ProcessFacts {
 	startedAtFileTime: string | null;
 }
 
+/** One running process with a given image name (not part of the protocol). */
+export interface FoundProcess {
+	pid: number;
+	parentPid: number;
+	/** Creation time as a Windows FILETIME, decimal string; null when unknown. */
+	startedAtFileTime: string | null;
+	/** Current directory; null when the process cannot be read (it runs elevated, or just ended). */
+	cwd: string | null;
+	/** Full command line; null when the process cannot be read. */
+	commandLine: string | null;
+	/**
+	 * Whether the process is attached to a console. False for a windowed program with the same
+	 * image name and for a detached background process; null when the process cannot be read.
+	 */
+	hasConsole: boolean | null;
+}
+
 /** TerminalController plus bridge-specific extras. */
 export interface WindowsTerminalController extends TerminalController {
 	/** Liveness, image name and creation time of a pid; works from medium integrity against elevated processes. */
 	processInfo(pid: number): Promise<ProcessFacts>;
+	/**
+	 * Every process with this image file name, e.g. "codex.exe", with its current directory,
+	 * command line and whether it has a console. An agent adapter uses it to find the terminal
+	 * process of a session whose events come from another process, and the agent's windows that
+	 * have reported nothing yet. Rejects when the bridge is not running.
+	 */
+	findProcesses(name: string): Promise<FoundProcess[]>;
 }
 
 /** Longest single delay accepted in sendInput (the bridge clamps to the same value). */
@@ -208,6 +232,12 @@ class WindowsTerminalControllerImpl implements WindowsTerminalController {
 		return result;
 	}
 
+	async readScreen(target: TerminalTarget): Promise<string[]> {
+		const rows = await this.bridge.request<unknown>('readScreen', { pid: checkPid(target.pid) }, 2000);
+		if (!Array.isArray(rows) || !rows.every((row) => typeof row === 'string')) throw invalid('invalid screen response');
+		return rows;
+	}
+
 	async focus(target: TerminalTarget): Promise<FocusResult> {
 		const pid = checkPid(target?.pid);
 		const r = await this.bridge.request<Record<string, unknown>>('focus', { pid }, 8000);
@@ -294,6 +324,27 @@ class WindowsTerminalControllerImpl implements WindowsTerminalController {
 			name: typeof o['name'] === 'string' ? o['name'] : null,
 			startedAtFileTime: typeof o['startedAtFileTime'] === 'string' ? o['startedAtFileTime'] : null,
 		};
+	}
+
+	async findProcesses(name: string): Promise<FoundProcess[]> {
+		if (typeof name !== 'string' || !/^[\w.-]{1,260}$/.test(name)) throw new TerminalError('failed', `invalid image name "${String(name)}"`);
+		const r = await this.bridge.request<unknown>('findProcesses', { name }, 2000);
+		if (!Array.isArray(r)) return [];
+		const out: FoundProcess[] = [];
+		for (const item of r) {
+			const o = (item ?? {}) as Record<string, unknown>;
+			const pid = o['pid'];
+			if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) continue;
+			out.push({
+				pid,
+				parentPid: typeof o['parentPid'] === 'number' ? o['parentPid'] : 0,
+				startedAtFileTime: typeof o['startedAtFileTime'] === 'string' ? o['startedAtFileTime'] : null,
+				cwd: typeof o['cwd'] === 'string' ? o['cwd'] : null,
+				commandLine: typeof o['commandLine'] === 'string' ? o['commandLine'] : null,
+				hasConsole: typeof o['hasConsole'] === 'boolean' ? o['hasConsole'] : null,
+			});
+		}
+		return out;
 	}
 
 	/** A restarted bridge does not know which keys its predecessor held down: release them. */

@@ -308,6 +308,21 @@ describe('controller against a fake bridge', () => {
 		await expectCode(c.processInfo(0), 'failed');
 	});
 
+	it('finds processes by image name, with unreadable ones reported as unknown', async () => {
+		const c = createWindowsTerminalController({ bridgePath: 'unused.exe', command: process.execPath, args: [fake, logPath()] });
+		controllers.push(c);
+		await c.start();
+		expect(await c.findProcesses('codex.exe')).toEqual([
+			{ pid: 500, parentPid: 400, startedAtFileTime: '134088000000000000', cwd: 'C:\\work\\shop', commandLine: 'codex.exe', hasConsole: true },
+			{ pid: 501, parentPid: 1, startedAtFileTime: null, cwd: null, commandLine: null, hasConsole: null },
+		]);
+		// An older bridge answers anything: no processes rather than a crash.
+		expect(await c.findProcesses('old-bridge.exe')).toEqual([]);
+		// Only an image file name is accepted: never a path or a pattern.
+		await expectCode(c.findProcesses('C:\\x\\codex.exe'), 'failed');
+		await expectCode(c.findProcesses(''), 'failed');
+	});
+
 	it('falls back to process.kill for isAlive when the bridge is not running', async () => {
 		const c = createWindowsTerminalController({ bridgePath: join(scratch, 'missing.exe') });
 		controllers.push(c);

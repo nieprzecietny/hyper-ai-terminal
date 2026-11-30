@@ -3,7 +3,7 @@
  * top and bottom edges. Grid: header captions at baseline 22, a bold line around baseline 48,
  * a body line around 68, a row of small indicators near y 85.
  */
-import { SEGMENT_HEIGHT, SEGMENT_WIDTH, type ActivityEntry, type Session, type SegmentView } from '@hat/protocol';
+import { displayedFollowUp, SEGMENT_HEIGHT, SEGMENT_WIDTH, type ActivityEntry, type Session, type SegmentView } from '@hat/protocol';
 import type { Frame } from './frame';
 import { glyph } from './glyphs';
 import { classify, look, sessionTitle, stateWord, STYLE, type VState } from './looks';
@@ -195,6 +195,21 @@ function answerDial(f: Frame, v: Extract<SegmentView, { kind: 'answer-dial' }>):
 	const vs: VState = isPerm ? 'permission' : 'question';
 	const color = STYLE[vs].color;
 	const lk = look(f, vs);
+	const follow = displayedFollowUp(t);
+	if (follow) {
+		const questions = t.followUpQuestions!;
+		const index = questions.findIndex((q) => q.id === follow.id);
+		const count = questions.length > 1 ? ` ${index + 1}/${questions.length}` : '';
+		const tag = pill(L, 9, `FOLLOW-UP${count}`, C.violet, { level: 1, size: 10, h: 16 });
+		let body = tag.svg + caption(R, 21, sessionTitle(t), C.text2, 'end', CW - tag.width - 6);
+		const lines = wrapText(sanitize(follow.summary) || 'Question', 14, 700, CW, 2);
+		lines.forEach((line, i) => { body += text(L, 43 + 16 * i, line, { size: 14, weight: 700, fill: C.text }); });
+		const choice = sanitize(follow.selectedOption ?? follow.options?.[0]) || 'Type in terminal';
+		body += rect(L, 67, CW, 24, 5, { fill: C.violet, fo: 0.18 + lk.tint * 0.45, stroke: C.violet, sw: 1.4 });
+		body += text(L + 7, 84, '›', { size: 17, weight: 700, fill: C.violet });
+		body += text(L + 19, 83, fitText(choice, 13, 700, CW - 25), { size: 13, weight: 700, fill: C.text });
+		return { tint: { color: C.violet, opacity: 0.08 + lk.tint * 0.25 }, body };
+	}
 	// The pill follows the state's rhythm: hard blink for permission, pulse for questions.
 	const level = f.motion === 'off' ? 1 : lk.dark ? 1 : Math.min(1, 0.06 + lk.tint * 2);
 	const pl = pill(L, 10, KIND_LABEL[p.kind] ?? 'DIALOG', color, { level, size: 11, h: 17 });

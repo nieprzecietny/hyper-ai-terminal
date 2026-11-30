@@ -4,7 +4,7 @@
 	"Name": "Hyper AI Terminal",
 	"Version": "0.1.0.0",
 	"Author": "nieprzecietny",
-	"Description": "See every Claude Code session running in Windows Terminal on your Stream Deck +, get alerted the moment one needs you, and approve, deny, interrupt or dictate from the deck.",
+	"Description": "See every Claude Code and Codex session running in Windows Terminal on your Stream Deck +, get alerted the moment one needs you, and approve, deny, interrupt or dictate from the deck.",
 	"URL": "https://github.com/nieprzecietny/hyper-ai-terminal",
 	"SupportURL": "https://github.com/nieprzecietny/hyper-ai-terminal/issues",
 	"Icon": "imgs/plugin/marketplace",
@@ -318,7 +318,7 @@
 		{
 			"UUID": "pl.nieprzecietny.hyper-ai-terminal.answer-dial",
 			"Name": "Answer Dial",
-			"Tooltip": "The pending dialog of the target session: rotate through options, push to confirm.",
+			"Tooltip": "Tap to open a queued question, turn to choose an answer, and push to submit.",
 			"Icon": "imgs/actions/answer-dial/icon",
 			"Controllers": [
 				"Encoder"
@@ -333,8 +333,9 @@
 				"layout": "layouts/segment.json",
 				"Icon": "imgs/actions/answer-dial/encoder",
 				"TriggerDescription": {
-					"Rotate": "Up / Down (pressed: Left / Right)",
+					"Rotate": "Choose an option (hold and turn to change questions)",
 					"Push": "Confirm (Enter)",
+					"Touch": "Open a queued question",
 					"LongTouch": "Cancel (Esc)"
 				}
 			},

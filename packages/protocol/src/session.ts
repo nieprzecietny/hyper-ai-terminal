@@ -3,9 +3,10 @@
  * All timestamps are epoch milliseconds.
  */
 
-/** Identifies an agent integration, e.g. "claude-code". A future adapter might use "codex". */
+/** Identifies an agent integration, e.g. "claude-code" or "codex". */
 export type AgentId = string;
 export const AGENT_CLAUDE_CODE: AgentId = 'claude-code';
+export const AGENT_CODEX: AgentId = 'codex';
 
 export type SessionPhase =
 	/** Seen, but no prompt has been submitted yet. */
@@ -52,6 +53,8 @@ export interface Activity {
 /** The dialog the user has to answer. */
 export interface PendingInteraction {
 	kind: 'permission' | 'question' | 'plan' | 'elicitation' | 'other';
+	/** For agent-correlated dialogs, only the matching completion clears this request. */
+	dialogId?: string;
 	tool?: string;
 	/** One short line. Untrusted text. */
 	summary?: string;
@@ -60,6 +63,13 @@ export interface PendingInteraction {
 	/** Option labels when known (e.g. a multiple-choice question). Untrusted text. */
 	options?: string[];
 	since: number;
+}
+
+/** A question the agent can leave open while tools and the turn continue. */
+export interface FollowUpQuestion extends PendingInteraction {
+	kind: 'question';
+	id: string;
+	selectedOption?: string;
 }
 
 export interface UsageInfo {
@@ -102,6 +112,8 @@ export interface Session {
 	attention: Attention | null;
 	activity: Activity | null;
 	pending: PendingInteraction | null;
+	followUpQuestions?: readonly FollowUpQuestion[];
+	activeFollowUpId?: string;
 
 	/** Agent-specific permission mode, e.g. "default", "acceptEdits", "plan", "auto". */
 	permissionMode?: string;
@@ -142,4 +154,16 @@ export function needsAttention(session: Session): boolean {
 /** True for the phases in which a dialog is open. */
 export function isAwaiting(session: Session): boolean {
 	return session.phase === 'awaiting_permission' || session.phase === 'awaiting_answer';
+}
+
+export function currentFollowUp(session: Session): FollowUpQuestion | undefined {
+	const questions = session.followUpQuestions;
+	return questions?.find((q) => q.id === session.activeFollowUpId) ?? questions?.[0];
+}
+
+/** Present only while this picker is the interaction displayed for the session. */
+export function displayedFollowUp(session: Session | null | undefined): FollowUpQuestion | undefined {
+	const pending = session?.pending;
+	if (!pending || session?.phase !== 'awaiting_answer' || !('id' in pending)) return undefined;
+	return session.followUpQuestions?.find((q) => q.id === pending.id);
 }

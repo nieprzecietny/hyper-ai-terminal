@@ -115,6 +115,10 @@ namespace HatBridge
                     try { Reply(id, Ops.IsAlive(Ops.Pid(req)), null); }
                     catch (BridgeException e) { Reply(id, null, e); }
                     return true;
+                case "findProcesses":
+                    try { Reply(id, Ops.FindProcesses(Json.Str(req, "name")), null); }
+                    catch (BridgeException e) { Reply(id, null, e); }
+                    return true;
                 case "shutdown":
                     Reply(id, true, null);
                     return false;
