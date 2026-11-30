@@ -34,8 +34,12 @@ export interface TargetOnlySettings {
 
 export interface VoiceKeySettings {
 	target: TargetSetting;
-	/** hold: talk while the key is held. toggle: press to start, press again to stop. */
-	mode: 'hold' | 'toggle';
+	/**
+	 * hold: talk while the key is held. toggle: press to start, press again to stop.
+	 * hold-enter: like hold, and a short press sends Enter (submits the prompt); dictation then
+	 * starts only once the press has outlasted a tap.
+	 */
+	mode: 'hold' | 'hold-enter' | 'toggle';
 }
 
 export interface PromptSettings {
@@ -141,7 +145,7 @@ export function normalizeActionSettings(id: ActionId, raw: unknown): ActionSetti
 		case 'activity-dial':
 			return { target: normalizeTarget(r) };
 		case 'push-to-talk':
-			return { target: normalizeTarget(r), mode: pickEnum(r.mode, ['hold', 'toggle'] as const, 'hold') };
+			return { target: normalizeTarget(r), mode: pickEnum(r.mode, ['hold', 'hold-enter', 'toggle'] as const, 'hold') };
 		case 'send-prompt': {
 			const text = pickText(r.text);
 			const fallbackLabel = text.split('\n')[0]?.trim().slice(0, 40) || 'Prompt';

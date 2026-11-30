@@ -16,7 +16,7 @@ import type {
 import type { Clock } from '../clock';
 import type { DisplayEngine } from '../display/engine';
 import { resolveTargetIn } from '../display/views';
-import { PressTracker } from '../input/press';
+import { PressTracker, TALK_HOLD_MS } from '../input/press';
 import { RotationAccumulator } from '../input/rotation';
 import { normalizeActionSettings, toTargetSpec } from '../settings/action';
 import type { GlobalSettings } from '../settings/global';
@@ -66,6 +66,11 @@ export class ActionController {
 	readonly #held = new Map<string, { rotated: boolean }>();
 	/** push-to-talk (hold mode): the start command per instance, so the release stops that session. */
 	readonly #voiceHolds = new Map<string, Promise<string | null>>();
+	/** push-to-talk (hold-enter mode): tells a tap (Enter) from a hold (dictation). */
+	readonly #talkPress: PressTracker;
+	/** push-to-talk: when each key went down and when the last dictation ended, for the log trail. */
+	readonly #talkDownAt = new Map<string, number>();
+	#dictationEndedAt: number | null = null;
 	/** Newest event per dial instance. */
 	readonly #latest = new Map<string, InstanceRef>();
 
@@ -73,6 +78,7 @@ export class ActionController {
 
 	constructor(private readonly host: ControllerHost) {
 		this.#press = new PressTracker(host.clock);
+		this.#talkPress = new PressTracker(host.clock, TALK_HOLD_MS);
 		this.#integrations = host.integrations ?? new IntegrationManager([], host.logger);
 	}
 
@@ -98,7 +104,29 @@ export class ActionController {
 			if (this.#press.up(ref.id) === 'short') this.#track(ref, this.#slotSelect(ref));
 			return;
 		}
-		if (ref.actionId === 'push-to-talk') this.#voiceUp(ref);
+		if (ref.actionId === 'push-to-talk') {
+			// Decided by what the press started, not by the settings now: they can change while held.
+			// "short" only happens in hold-enter mode, and then no dictation was started.
+			const downAt = this.#talkDownAt.get(ref.id);
+			this.#talkDownAt.delete(ref.id);
+			const heldMs = downAt === undefined ? null : this.host.clock.now() - downAt;
+			if (this.#talkPress.up(ref.id) === 'short') {
+				this.host.logger.info(`push-to-talk: tap (${heldMs ?? '?'} ms), sending Enter to ${this.#describeTarget(ref)}${this.#sinceDictation()}`);
+				this.#track(ref, this.#submit(ref));
+			}
+			this.#voiceUp(ref, heldMs);
+		}
+	}
+
+	/** For the log: which session a key acts on right now. Ids and phases only, never session text. */
+	#describeTarget(ref: InstanceRef): string {
+		const s = this.host.hub.resolveTarget(this.#target(ref));
+		return s ? `session ${s.id.slice(-6)} (${s.phase})` : 'no session';
+	}
+
+	#sinceDictation(): string {
+		if (this.#dictationEndedAt === null) return '';
+		return `, ${this.host.clock.now() - this.#dictationEndedAt} ms after the last dictation ended`;
 	}
 
 	async #keyPress(ref: InstanceRef): Promise<Outcome | null> {
@@ -192,6 +220,24 @@ export class ActionController {
 			this.#track(ref, this.#perform(target, { type: 'voice', action: 'toggle' }));
 			return;
 		}
+		this.#talkDownAt.set(ref.id, this.host.clock.now());
+		if (s.mode === 'hold-enter') {
+			// Nothing is sent until the press has outlasted a tap: a tap must not type the voice key.
+			this.#talkPress.down(ref.id, () => {
+				this.host.logger.info(`push-to-talk: held ${TALK_HOLD_MS} ms, starting dictation in ${this.#describeTarget(ref)}`);
+				this.#voiceStart(ref, target);
+			});
+			return;
+		}
+		this.#voiceStart(ref, target);
+	}
+
+	/** Enter in the target's prompt. The hub refuses it while a dialog is open (it would answer the dialog). */
+	async #submit(ref: InstanceRef): Promise<Outcome> {
+		return this.#perform(this.#target(ref), { type: 'sendText', text: '', submit: true });
+	}
+
+	#voiceStart(ref: InstanceRef, target: TargetSpec): void {
 		const started = this.host.hub
 			.perform(target, { type: 'voice', action: 'start' })
 			.then((r) => {
@@ -205,10 +251,12 @@ export class ActionController {
 		this.#voiceHolds.set(ref.id, started);
 	}
 
-	#voiceUp(ref: InstanceRef): void {
+	#voiceUp(ref: InstanceRef, heldMs: number | null = null): void {
 		const started = this.#voiceHolds.get(ref.id);
-		if (!started) return; // toggle mode, or no matching press
+		if (!started) return; // toggle mode, a tap, or no matching press
 		this.#voiceHolds.delete(ref.id);
+		this.#dictationEndedAt = this.host.clock.now();
+		this.host.logger.info(`push-to-talk: released after ${heldMs ?? '?'} ms, stopping dictation`);
 		void started.then(async (sessionId) => {
 			if (sessionId === null) return; // start failed: nothing to stop
 			try {
@@ -335,6 +383,8 @@ export class ActionController {
 	/** Disposes per-instance state when an instance disappears. */
 	forget(id: string): void {
 		this.#press.cancel(id);
+		this.#talkPress.cancel(id);
+		this.#talkDownAt.delete(id);
 		this.#held.delete(id);
 		this.#latest.delete(id);
 		for (const [key, acc] of this.#accumulators) {

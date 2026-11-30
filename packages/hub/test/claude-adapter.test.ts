@@ -255,6 +255,8 @@ describe('claude-code adapter: key map', () => {
 		expect(keys({ type: 'scroll', direction: 'up', amount: 'page' })).toBeNull();
 		expect(keys({ type: 'focus' })).toBeNull();
 		expect(keys({ type: 'sendText', text: '', submit: false })).toBeNull();
+		// Push to Talk's "tap to send" relies on this: no text, only Enter.
+		expect(keys({ type: 'sendText', text: '', submit: true })).toEqual([{ kind: 'keys', keys: ['enter'] }]);
 		expect(keys({ type: 'sendKeys', keys: [] })).toBeNull();
 	});
 });
