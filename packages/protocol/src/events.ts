@@ -2,7 +2,7 @@
  * Normalized agent events. An AgentAdapter turns raw, agent-specific input into these;
  * the hub's reducer is the only consumer and knows nothing about any particular agent.
  */
-import type { AgentId, ModelInfo, TerminalRef, UsageInfo } from './session';
+import type { AgentId, FollowUpQuestion, ModelInfo, TerminalRef, UsageInfo } from './session';
 
 /** Facts about the session that may accompany any event. Present fields overwrite the session's. */
 export interface SessionContextPatch {
@@ -29,6 +29,8 @@ export interface AgentEventBase {
 	 * resolution events), never by another sub-agent's.
 	 */
 	subagentId?: string;
+	/** Identifies a blocking dialog and the tool completion that answers it, when the adapter can correlate them. */
+	dialogId?: string;
 	context?: SessionContextPatch;
 }
 
@@ -54,6 +56,8 @@ export type AgentEvent = AgentEventBase &
 				options?: string[];
 		  }
 		| { type: 'question.answered' }
+		| { type: 'followups.offered'; questions: FollowUpQuestion[] }
+		| { type: 'followups.answered'; ids: string[] }
 		/** The turn finished normally; the agent waits for the next prompt. */
 		| { type: 'turn.completed'; lastMessage?: string }
 		| { type: 'turn.failed'; error: string }

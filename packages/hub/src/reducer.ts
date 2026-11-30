@@ -20,6 +20,9 @@ export interface SessionMeta {
 	endedAt: number | null;
 	/** A compaction started while no turn was running. */
 	compactingFromIdle: boolean;
+	/** Background hooks can deliver a reply or the turn end before its question offer. */
+	answeredFollowUps?: string[];
+	followUpsClosedAt?: number;
 }
 
 export interface SessionRecord {
@@ -293,7 +296,7 @@ export function reduceSession(prev: SessionRecord | undefined, event: AgentEvent
 				break;
 			}
 			if (isAwaitingPhase(s().phase)) {
-				if (toolActivityResolves(d.meta.pendingOwner, owner)) resolvePending(d, at);
+				if (!s().pending?.dialogId && toolActivityResolves(d.meta.pendingOwner, owner)) resolvePending(d, at);
 			} else if (main) {
 				startTurnIfIdle(d, at);
 			}
@@ -312,7 +315,8 @@ export function reduceSession(prev: SessionRecord | undefined, event: AgentEvent
 				if (!event.ok) entry('error', `${short(event.tool, 40) ?? 'tool'} ${event.interrupted ? 'interrupted' : 'failed'}`);
 				break;
 			}
-			if (isAwaitingPhase(s().phase) && toolActivityResolves(d.meta.pendingOwner, owner)) resolvePending(d, at);
+			const dialogId = s().pending?.dialogId;
+			if (isAwaitingPhase(s().phase) && (!dialogId || dialogId === event.dialogId) && toolActivityResolves(d.meta.pendingOwner, owner)) resolvePending(d, at);
 			if (main && s().phase === 'working' && s().activity?.kind !== 'compacting') {
 				d.set('activity', { kind: 'thinking', since: at });
 			}
@@ -323,7 +327,7 @@ export function reduceSession(prev: SessionRecord | undefined, event: AgentEvent
 			const tool = short(event.tool, 40);
 			const summary = short(event.summary, LIMITS.summary);
 			const p = s().pending;
-			if (s().phase === 'awaiting_permission' && p && p.kind === 'permission' && (p.tool === tool || !tool || !p.tool)) {
+			if (s().phase === 'awaiting_permission' && p && p.kind === 'permission' && p.dialogId === event.dialogId && (p.tool === tool || !tool || !p.tool)) {
 				// Same dialog reported twice (hook and notification, or a re-send): merge.
 				const merged = { ...p };
 				if (tool) merged.tool = tool;
@@ -334,6 +338,7 @@ export function reduceSession(prev: SessionRecord | undefined, event: AgentEvent
 				break;
 			}
 			const pending: Session['pending'] = { kind: 'permission', since: at };
+			if (event.dialogId) pending.dialogId = event.dialogId;
 			if (tool) pending.tool = tool;
 			if (summary) pending.summary = summary;
 			if (event.detail) pending.detail = event.detail;
@@ -359,7 +364,7 @@ export function reduceSession(prev: SessionRecord | undefined, event: AgentEvent
 			const tool = short(event.tool, 40);
 			const summary = short(event.summary, LIMITS.summary);
 			const p = s().pending;
-			if (s().phase === 'awaiting_answer' && p && p.kind === event.kind && p.tool === tool) {
+			if (s().phase === 'awaiting_answer' && p && p.kind === event.kind && p.tool === tool && p.dialogId === event.dialogId) {
 				const merged = { ...p };
 				if (summary) merged.summary = summary;
 				if (event.detail) merged.detail = event.detail;
@@ -368,6 +373,7 @@ export function reduceSession(prev: SessionRecord | undefined, event: AgentEvent
 				break;
 			}
 			const pending: Session['pending'] = { kind: event.kind, since: at };
+			if (event.dialogId) pending.dialogId = event.dialogId;
 			if (tool) pending.tool = tool;
 			if (summary) pending.summary = summary;
 			if (event.detail) pending.detail = event.detail;
@@ -382,7 +388,26 @@ export function reduceSession(prev: SessionRecord | undefined, event: AgentEvent
 			break;
 		}
 		case 'question.answered': {
-			if (s().phase === 'awaiting_answer' && explicitResolves(d.meta.pendingOwner, owner)) resolvePending(d, at);
+			if (s().phase === 'awaiting_answer' && (!event.dialogId || event.dialogId === s().pending?.dialogId) && explicitResolves(d.meta.pendingOwner, owner)) resolvePending(d, at);
+			break;
+		}
+		case 'followups.offered': {
+			// A delayed background hook can arrive after this turn has already closed.
+			if (at <= (d.meta.followUpsClosedAt ?? -Infinity)) break;
+			const queued = s().followUpQuestions ?? [];
+			const known = new Set([...queued.map((q) => q.id), ...(d.meta.answeredFollowUps ?? [])]);
+			const added = event.questions.filter((q) => !known.has(q.id));
+			if (added.length) {
+				startTurnIfIdle(d, at);
+				d.set('followUpQuestions', [...queued, ...added].sort((a, b) => a.since - b.since).slice(0, 64));
+			}
+			break;
+		}
+		case 'followups.answered': {
+			d.setMeta('answeredFollowUps', [...new Set([...(d.meta.answeredFollowUps ?? []), ...event.ids])].slice(-64));
+			const queued = s().followUpQuestions ?? [];
+			const remaining = queued.filter((q) => !event.ids.includes(q.id));
+			if (remaining.length !== queued.length) d.set('followUpQuestions', remaining.length ? remaining : undefined);
 			break;
 		}
 		case 'turn.completed': {
@@ -483,6 +508,10 @@ export function reduceSession(prev: SessionRecord | undefined, event: AgentEvent
 			break;
 	}
 
+	if (main && ['turn.completed', 'turn.interrupted', 'turn.failed', 'session.ended'].includes(event.type)) {
+		d.setMeta('followUpsClosedAt', Math.max(d.meta.followUpsClosedAt ?? -Infinity, at));
+		d.set('followUpQuestions', undefined);
+	}
 	if (d.sessionChanged) d.set('updatedAt', at);
 	return { record: d.result(), activity };
 }

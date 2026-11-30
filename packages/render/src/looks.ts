@@ -66,6 +66,7 @@ export function classify(s: Session | null | undefined): VState {
 /** Word for a session's state, refined by what is pending. */
 export function stateWord(s: Session | null | undefined, st: VState): string {
 	if (s && st === 'question') {
+		if (s.pending && 'id' in s.pending && s.followUpQuestions?.length) return 'Follow-up';
 		const k = s.pending?.kind;
 		if (k === 'plan') return 'Plan';
 		if (k === 'elicitation' || k === 'other') return 'Input';

@@ -254,6 +254,8 @@ describe('voice', () => {
 		const targets = new Set(terminal.calls.slice(-4).map((c) => (c.op === 'sendInput' ? c.target.pid : 0)));
 		expect(targets).toEqual(new Set([999]));
 		expect(hub.getSnapshot().voice.sessionId).toBe(`${CC}:t`);
+		await hub.perform({ kind: 'session', id: `${CC}:s` }, { type: 'voice', action: 'stop' });
+		expect(hub.getSnapshot().voice.sessionId).toBe(`${CC}:t`);
 		// provider change
 		hub.configure({ voice: { ...hub.settings.voice, nativeMode: 'tap' } });
 		await vi.advanceTimersByTimeAsync(10);

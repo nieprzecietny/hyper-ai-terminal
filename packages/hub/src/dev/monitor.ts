@@ -2,8 +2,9 @@
  * Monitor: runs a hub with a do-nothing terminal controller and prints a live table of sessions.
  * Proof that the hub works without Stream Deck. It never sends input anywhere.
  */
-import type { ActivityEntry, HubSnapshot, Logger, Session } from '@hat/protocol';
+import type { ActivityEntry, AgentAdapter, HubSnapshot, Logger, Session } from '@hat/protocol';
 import { createClaudeCodeAdapter } from '../adapters/claude-code';
+import { createCodexAdapter } from '../adapters/codex';
 import { createHubInternal, type HubInternal } from '../hub';
 import { createNullTerminalController } from './null-terminal';
 
@@ -78,24 +79,29 @@ export async function runMonitor(options: MonitorOptions): Promise<HubInternal> 
 	const traceLogger: Logger | undefined = options.trace
 		? { debug() {}, info: (m: string) => write(`info  ${m}\n`), warn: (m: string) => write(`warn  ${m}\n`), error: (m: string) => write(`error ${m}\n`) }
 		: options.logger;
-	const adapter = createClaudeCodeAdapter({ ...(options.discover ? {} : { discover: false }), ...(traceLogger ? { logger: traceLogger } : {}) });
+	const adapters: AgentAdapter[] = [
+		createClaudeCodeAdapter({ ...(options.discover ? {} : { discover: false }), ...(traceLogger ? { logger: traceLogger } : {}) }),
+		createCodexAdapter(),
+	];
 	if (options.trace) {
 		// Envelope metadata only (never payload contents): source, process chain, terminal.
-		const normalize = adapter.normalize.bind(adapter);
-		adapter.normalize = (envelope) => {
-			const events = normalize(envelope);
-			const p = (envelope.payload ?? {}) as Record<string, unknown>;
-			const chain = envelope.process.ancestors.map((a) => `${a.name}:${a.pid}`).join(' > ');
-			write(
-				`trace ${envelope.kind}${typeof p['hook_event_name'] === 'string' ? ':' + p['hook_event_name'] : ''}${typeof p['tool_name'] === 'string' ? ':' + p['tool_name'] : ''}` +
-					`  emitter=${envelope.process.emitterPid}  ancestors=[${chain}]  WT_SESSION=${envelope.env.wtSession ? 'set' : 'missing'}  -> ${events.map((e) => e.type).join(', ') || '(none)'}\n`,
-			);
-			return events;
-		};
+		for (const adapter of adapters) {
+			const normalize = adapter.normalize.bind(adapter);
+			adapter.normalize = (envelope) => {
+				const events = normalize(envelope);
+				const p = (envelope.payload ?? {}) as Record<string, unknown>;
+				const chain = envelope.process.ancestors.map((a) => `${a.name}:${a.pid}`).join(' > ');
+				write(
+					`trace ${envelope.agent} ${envelope.kind}${typeof p['hook_event_name'] === 'string' ? ':' + p['hook_event_name'] : ''}${typeof p['tool_name'] === 'string' ? ':' + p['tool_name'] : ''}` +
+						`  emitter=${envelope.process.emitterPid}  ancestors=[${chain}]  WT_SESSION=${envelope.env.wtSession ? 'set' : 'missing'}  -> ${events.map((e) => e.type).join(', ') || '(none)'}\n`,
+				);
+				return events;
+			};
+		}
 	}
 	const hub = createHubInternal({
 		terminal: createNullTerminalController(options.logger ? { logger: options.logger } : {}),
-		adapters: [adapter],
+		adapters,
 		pipePath: options.pipePath,
 		settings: { discoverIntervalMs: options.discover ? 5_000 : 0 },
 		...(traceLogger ? { logger: traceLogger } : {}),

@@ -1,7 +1,7 @@
 import type { WindowsTerminalControllerOptions } from '@hat/protocol';
 import { createController, type WindowsTerminalController, type WindowsTerminalControllerTuning } from './controller';
 
-export type { ProcessFacts, WindowsTerminalController, WindowsTerminalControllerTuning } from './controller';
+export type { FoundProcess, ProcessFacts, WindowsTerminalController, WindowsTerminalControllerTuning } from './controller';
 export { canonicalChords, encodeInput, MAX_DELAY_MS } from './controller';
 export { BridgeProcess, toTerminalErrorCode, type BridgeProcessOptions, type ReadyInfo } from './bridge-process';
 

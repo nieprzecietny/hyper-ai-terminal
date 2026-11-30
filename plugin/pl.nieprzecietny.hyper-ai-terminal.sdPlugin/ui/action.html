@@ -86,7 +86,13 @@
 		<sdpi-item label="Submit" data-actions="send-prompt">
 			<sdpi-checkbox setting="submit" label="Press Enter after typing"></sdpi-checkbox>
 		</sdpi-item>
-		<sdpi-item label="Keys" data-actions="send-keys">
+		<sdpi-item label="Send" data-actions="send-keys">
+			<sdpi-select setting="operation">
+				<option value="chords">Custom key sequence</option>
+				<option value="transcript">Transcript (agent shortcut)</option>
+			</sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Keys" data-actions="send-keys" data-when-operation="chords">
 			<sdpi-textfield setting="keys" placeholder="e.g. esc  or  shift+tab, enter"></sdpi-textfield>
 		</sdpi-item>
 		<sdpi-item label="Icon" data-actions="send-prompt send-keys">
@@ -171,7 +177,7 @@
 
 			<sdpi-item label="Dictation">
 				<sdpi-select setting="voiceProvider" global>
-					<option value="agent-native">Claude Code voice (/voice)</option>
+					<option value="agent-native">Agent voice (Claude Code / Codex)</option>
 					<option value="windows-voice-typing">Windows voice typing (Win+H)</option>
 					<option value="hotkey">Custom hotkey</option>
 				</sdpi-select>

@@ -4,7 +4,7 @@
  * second start(), when the session ends, when the provider settings change, when the hub
  * stops, after a send failure, and after `maxHoldMs` as a last resort.
  */
-import type { KeyChord, Logger, TerminalController, TerminalTarget, VoiceProviderId, VoiceSettings, VoiceState } from '@hat/protocol';
+import type { KeyChord, Logger, NativeVoiceBinding, TerminalController, TerminalTarget, VoiceProviderId, VoiceSettings, VoiceState } from '@hat/protocol';
 import { TerminalError } from '@hat/protocol';
 import { isConsoleChord, isGlobalChord } from './chords';
 import type { Timers } from './types';
@@ -13,8 +13,10 @@ export interface VoiceProvider {
 	readonly id: VoiceProviderId;
 	start(target: TerminalTarget): Promise<void>;
 	stop(target: TerminalTarget): Promise<void>;
-	/** Stops any timers synchronously, without sending anything. */
-	abort(): void;
+	/** For a visible on/off switch, toggle the actual state and return its new value. */
+	toggle?(target: TerminalTarget): Promise<boolean>;
+	/** Clears timers immediately and releases any depressed global chord. */
+	abort(): void | Promise<void>;
 }
 
 interface ProviderDeps {
@@ -64,6 +66,43 @@ export function agentNativeProvider(key: KeyChord, mode: 'hold' | 'tap', deps: P
 			if (mode === 'tap') await deps.terminal.sendInput(target, [{ kind: 'keys', keys: [key] }]);
 		},
 		abort: clear,
+	};
+}
+
+/** A start key was delivered, so keep its target available for release even if the screen disappeared. */
+class UnconfirmedVoiceStart extends TerminalError {
+	constructor() { super('failed', 'voice start was sent but could not be confirmed; check the terminal'); }
+}
+
+/** A second toggle can turn a microphone back on after a keyboard stop. Check the visible state before each press. */
+function observedVoiceProvider(key: KeyChord, state: NonNullable<NativeVoiceBinding['screenState']>, deps: ProviderDeps): VoiceProvider {
+	const read = async (target: TerminalTarget) => {
+		if (!deps.terminal.readScreen) throw new TerminalError('not-supported', 'the terminal cannot check voice status');
+		return state(await deps.terminal.readScreen(target));
+	};
+	const change = async (target: TerminalTarget, action: 'on' | 'off' | 'toggle') => {
+		const current = await read(target);
+		if (current === 'unknown') throw new TerminalError('failed', 'cannot identify the voice controls in the terminal');
+		const desired = action === 'toggle' ? (current === 'on' ? 'off' : 'on') : action;
+		if (current === desired) return desired === 'on';
+		await deps.terminal.sendInput(target, [{ kind: 'keys', keys: [key] }]);
+		try {
+			for (let i = 0; i < 12; i++) {
+				await new Promise<void>((resolve) => deps.timers.setTimeout(resolve, 50));
+				if (await read(target) === desired) return desired === 'on';
+			}
+		} catch (err) {
+			if (desired === 'off') throw err;
+		}
+		if (desired === 'on') throw new UnconfirmedVoiceStart();
+		throw new TerminalError('failed', 'the terminal did not confirm the voice change');
+	};
+	return {
+		id: 'agent-native',
+		async start(target) { await change(target, 'on'); },
+		async stop(target) { await change(target, 'off'); },
+		toggle: (target) => change(target, 'toggle'),
+		abort() {},
 	};
 }
 
@@ -122,7 +161,7 @@ export function hotkeyProvider(chord: KeyChord, mode: 'hold' | 'tap', deps: Prov
 			if (down) {
 				down = false;
 				// Never leave a chord held down.
-				deps.terminal.sendGlobalKeys([chord], 'up').catch(() => {});
+				return deps.terminal.sendGlobalKeys([chord], 'up').catch(() => {});
 			}
 		},
 	};
@@ -174,18 +213,46 @@ export class VoiceController {
 			prev.nativeMode !== settings.nativeMode ||
 			prev.hotkey !== settings.hotkey ||
 			prev.hotkeyMode !== settings.hotkeyMode;
-		if (changed && this.active) void this.stop();
-		else if (changed) this.opts.onChange();
+		if (changed) {
+			void this.stop().catch(() => {});
+			this.opts.onChange();
+		}
 	}
 
-	start(sessionId: string, target: TerminalTarget): Promise<void> {
+	/**
+	 * `native`: the session's agent has its own push-to-talk key and mode; they replace the
+	 * settings' for the agent-native provider (the other providers ignore them).
+	 */
+	start(sessionId: string, target: TerminalTarget, native?: NativeVoiceBinding, toggle = false): Promise<void> {
 		return this.serial(async () => {
-			if (this.active) await this.stopNow();
-			const provider = this.createProvider();
+			const same = this.active?.sessionId === sessionId;
+			if (same && toggle && !this.active?.provider.toggle) return this.stopNow();
+			if (this.active && !(same && toggle)) {
+				const previous = this.active.sessionId;
+				try {
+					await this.stopNow();
+				} catch (err) {
+					throw new TerminalError('failed', `could not stop voice in ${previous}: ${err instanceof Error ? err.message : String(err)}`);
+				}
+			}
+			const provider = this.active?.provider ?? this.createProvider(native);
 			try {
-				await provider.start(target);
+				if (toggle && provider.toggle) {
+					if (!(await provider.toggle(target))) {
+						this.active = null;
+						this.clearSafetyTimer();
+						this.opts.onChange();
+						return;
+					}
+				} else {
+					await provider.start(target);
+				}
 			} catch (err) {
-				provider.abort();
+				if (err instanceof UnconfirmedVoiceStart) {
+					this.active = { sessionId, target, provider, since: this.opts.now() };
+					this.armSafetyTimer();
+					this.opts.onChange();
+				} else if (!this.active) provider.abort();
 				throw err;
 			}
 			this.active = { sessionId, target, provider, since: this.opts.now() };
@@ -194,40 +261,51 @@ export class VoiceController {
 		});
 	}
 
-	stop(): Promise<void> {
-		return this.serial(() => this.stopNow());
+	stop(sessionId?: string, discardOnFailure = false): Promise<void> {
+		return this.serial(async () => {
+			if (sessionId === undefined || this.active?.sessionId === sessionId) await this.stopNow(discardOnFailure);
+		});
 	}
 
-	/** Synchronous emergency stop: clears timers and state immediately, then releases keys in the background. */
-	abortNow(): void {
+	/** Close native calls in their own consoles. A global toggle could target another foreground window. */
+	shutdown(): Promise<void> {
+		return this.serial(async () => {
+			if (this.active?.provider.id === 'agent-native') await this.stopNow(true);
+			else await this.abortNow();
+		});
+	}
+
+	/** Clears timers and state immediately. A caller shutting down the bridge can await key release. */
+	abortNow(): void | Promise<void> {
 		const a = this.active;
 		if (!a) return;
 		this.active = null;
 		this.clearSafetyTimer();
-		a.provider.abort();
+		const released = a.provider.abort();
 		this.opts.onChange();
+		return released;
 	}
 
 	/** Ends the dictation if it targets this session. */
 	sessionGone(sessionId: string): void {
 		if (this.active?.sessionId === sessionId) {
-			this.active.provider.abort();
-			void this.stop();
+			void this.stop(sessionId, true);
 		}
 	}
 
-	private async stopNow(): Promise<void> {
+	private async stopNow(discardOnFailure = false): Promise<void> {
 		const a = this.active;
 		if (!a) return;
-		this.active = null;
-		this.clearSafetyTimer();
-		a.provider.abort();
-		this.opts.onChange();
 		try {
 			await a.provider.stop(a.target);
 		} catch (err) {
 			this.opts.logger.warn('voice: stop failed', err instanceof Error ? err.message : String(err));
+			if (!discardOnFailure) throw err;
+			a.provider.abort();
 		}
+		this.clearSafetyTimer();
+		this.active = null;
+		this.opts.onChange();
 	}
 
 	private serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -242,7 +320,7 @@ export class VoiceController {
 		this.safetyTimer = this.opts.timers.setTimeout(() => {
 			this.safetyTimer = null;
 			this.opts.logger.warn('voice: maximum dictation time reached, stopping');
-			void this.stop();
+			void this.stop().catch(() => {});
 		}, max);
 	}
 
@@ -251,7 +329,7 @@ export class VoiceController {
 		this.safetyTimer = null;
 	}
 
-	private createProvider(): VoiceProvider {
+	private createProvider(native?: NativeVoiceBinding): VoiceProvider {
 		const deps: ProviderDeps = {
 			terminal: this.opts.terminal,
 			timers: this.opts.timers,
@@ -270,7 +348,8 @@ export class VoiceController {
 				return hotkeyProvider(s.hotkey, s.hotkeyMode, deps);
 			case 'agent-native':
 			default:
-				return agentNativeProvider(s.nativeKey, s.nativeMode, deps);
+				if (native?.screenState) return observedVoiceProvider(native.key, native.screenState, deps);
+				return agentNativeProvider(native?.key ?? s.nativeKey, native?.mode ?? s.nativeMode, deps);
 		}
 	}
 }

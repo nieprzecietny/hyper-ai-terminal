@@ -6,6 +6,7 @@
 import type { AgentEvent, IngestEnvelope, ProcessRef, SessionContextPatch, TerminalRef, UsageInfo } from '@hat/protocol';
 import { AGENT_CLAUDE_CODE } from '@hat/protocol';
 import { isRecord, LIMITS, long, num, short, str } from '../../text';
+import { agentPid, parsePayload, SubagentTracker, terminalRefFor } from '../shared';
 import { summarizeQuestion, summarizeTool, toolLabel } from './summarize';
 
 /** Tools that are really dialogs for the user, not permissions. */
@@ -14,56 +15,15 @@ const QUESTION_TOOLS: Record<string, 'question' | 'plan'> = {
 	ExitPlanMode: 'plan',
 };
 
-const CLAUDE_PROCESS_NAMES = new Set(['claude.exe', 'claude']);
-/** Processes that may sit between Claude and the emitter (shell-form hooks, status line). */
-const INTERMEDIATE_PROCESS_NAMES = new Set([
-	'bash.exe',
-	'sh.exe',
-	'dash.exe',
-	'zsh.exe',
-	'cmd.exe',
-	'powershell.exe',
-	'pwsh.exe',
-	'conhost.exe',
-	'openconsole.exe',
-	'env.exe',
-	'timeout.exe',
-	'hat-bridge.exe',
-	'git-bash.exe',
-	'mintty.exe',
-]);
+const CLAUDE_PROCESS_NAMES: ReadonlySet<string> = new Set(['claude.exe', 'claude']);
 
 /** The agent process: the nearest ancestor called claude.exe, else the nearest that is not a shell. */
 export function claudePid(ancestors: ProcessRef[]): number | undefined {
-	const valid = ancestors.filter((a) => a && typeof a.pid === 'number' && a.pid > 0);
-	const named = valid.find((a) => CLAUDE_PROCESS_NAMES.has(String(a.name).toLowerCase()));
-	if (named) return named.pid;
-	const other = valid.find((a) => !INTERMEDIATE_PROCESS_NAMES.has(String(a.name).toLowerCase()));
-	return other?.pid;
+	return agentPid(ancestors, CLAUDE_PROCESS_NAMES);
 }
 
 export function terminalRefFrom(envelope: IngestEnvelope): Partial<TerminalRef> | undefined {
-	const ancestors = Array.isArray(envelope.process?.ancestors) ? envelope.process.ancestors : [];
-	const pid = claudePid(ancestors);
-	const wt = typeof envelope.env?.wtSession === 'string' && envelope.env.wtSession !== '' ? envelope.env.wtSession : undefined;
-	if (pid === undefined && wt === undefined) return undefined;
-	const ref: Partial<TerminalRef> = { kind: wt ? 'windows-terminal' : 'unknown' };
-	if (pid !== undefined) ref.pid = pid;
-	if (wt) ref.wtSession = wt;
-	return ref;
-}
-
-function parsePayload(payload: unknown): Record<string, unknown> | null {
-	if (isRecord(payload)) return payload;
-	if (typeof payload === 'string') {
-		try {
-			const parsed: unknown = JSON.parse(payload);
-			return isRecord(parsed) ? parsed : null;
-		} catch {
-			return null;
-		}
-	}
-	return null;
+	return terminalRefFor(envelope, CLAUDE_PROCESS_NAMES);
 }
 
 function errorText(p: Record<string, unknown>): string {
@@ -90,29 +50,6 @@ function promptText(prompt: unknown): string | undefined {
 	const tag = /^\s*<([a-zA-Z][\w-]*)[\s>]/.exec(prompt);
 	if (tag) return `[${tag[1]}]`;
 	return short(prompt, LIMITS.prompt);
-}
-
-/** Keeps track of running sub-agents per session, so duplicate or unmatched stops are ignored. */
-class SubagentTracker {
-	private readonly running = new Map<string, Set<string>>();
-	start(session: string, agent: string): boolean {
-		let set = this.running.get(session);
-		if (!set) {
-			if (this.running.size > 500) this.running.delete(this.running.keys().next().value as string);
-			set = new Set();
-			this.running.set(session, set);
-		}
-		if (set.has(agent)) return false;
-		if (set.size > 200) return false;
-		set.add(agent);
-		return true;
-	}
-	stop(session: string, agent: string): boolean {
-		return this.running.get(session)?.delete(agent) ?? false;
-	}
-	clear(session: string): void {
-		this.running.delete(session);
-	}
 }
 
 export class ClaudeCodeNormalizer {

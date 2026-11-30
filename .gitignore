@@ -4,6 +4,9 @@ dist/
 *.log
 *.tsbuildinfo
 
+# the local log agents use to hand work to each other (AGENTS.md, "Working next to another agent")
+sync.md
+
 # native bridge build output
 native/bridge/bin/
 native/bridge/obj/

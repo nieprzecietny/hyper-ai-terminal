@@ -9,9 +9,9 @@ import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import streamDeck from '@elgato/streamdeck';
-import { createClaudeCodeAdapter, createHub } from '@hat/hub';
+import { createClaudeCodeAdapter, createCodexAdapter, createHub } from '@hat/hub';
 import { createRenderer } from '@hat/render';
-import { createWindowsTerminalController } from '@hat/terminal';
+import { createWindowsTerminalController, type WindowsTerminalController } from '@hat/terminal';
 import type { Logger } from '@hat/protocol';
 import { ActionController } from './actions/controller';
 import { registerActions } from './actions/sdk';
@@ -56,11 +56,24 @@ const bridgeDir = dirname(bridgePath);
 
 let globals: GlobalSettings = normalizeGlobalSettings({});
 
+/** The bridge-backed controller, for the one thing the adapters need beyond the protocol: listing processes. */
+let bridgeTerminal: WindowsTerminalController | null = null;
+
 const runtime = composeRuntime(
 	{
-		createTerminal: createWindowsTerminalController,
+		createTerminal: (options) => (bridgeTerminal = createWindowsTerminalController(options)),
 		createHub,
-		createAdapters: () => [createClaudeCodeAdapter({ logger, integration: { bridgeDir } })],
+		createAdapters: () => [
+			createClaudeCodeAdapter({ logger, integration: { bridgeDir } }),
+			createCodexAdapter({
+				integration: { bridgeDir },
+				// The adapter reads the codex.exe processes for two things: a Codex window is on the deck
+				// before its first prompt (Codex reports nothing until then), and a session whose agent
+				// runs in Codex's background server gets its terminal. A rejection (no bridge) makes it
+				// fall back to the hook's own process chain.
+				listProcesses: () => (bridgeTerminal ? bridgeTerminal.findProcesses('codex.exe') : Promise.reject(new Error('terminal bridge is not available'))),
+			}),
+		],
 		createRenderer,
 		fileExists: existsSync,
 	},
@@ -175,7 +188,7 @@ async function main(): Promise<void> {
 	engine.invalidate();
 	// Status only: hooks are never installed or updated without an explicit press.
 	void integrations
-		.checkAtStartup('open the settings of any Hyper AI Terminal key, expand "Plugin settings", section "Claude Code hooks"')
+		.checkAtStartup('open the settings of any Hyper AI Terminal key, expand "Plugin settings"')
 		.catch((err: unknown) => logger.warn(`hooks status check failed: ${String(err)}`));
 }
 

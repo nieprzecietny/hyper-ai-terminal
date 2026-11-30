@@ -29,6 +29,10 @@
 		'claude-code':
 			'Installing adds one folder under ~/.claude/skills, so that new Claude Code sessions report to the deck. ' +
 			'Sessions already running need /reload-plugins or a restart. Nothing is uploaded.',
+		codex:
+			'Installing adds one folder under ~/.codex and entries in ~/.codex/hooks.json (your own hooks there are kept), ' +
+			'so that Codex sessions report to the deck. Codex runs new hooks only after you trust them: start Codex and run /hooks once. ' +
+			'Nothing is uploaded.',
 	};
 	const EXPLAIN_GENERIC = 'Installing adds the hooks of this agent, so that new sessions report to the deck. Nothing is uploaded.';
 

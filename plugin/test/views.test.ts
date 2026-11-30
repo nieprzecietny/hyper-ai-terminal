@@ -178,6 +178,23 @@ describe('segment views', () => {
 		expect(v).toMatchObject({ kind: 'answer-dial', column: 2, target: b });
 	});
 
+	it('shows an available follow-up while preserving a fixed slot and selected blocking dialog', () => {
+		const question = { kind: 'question' as const, id: 'item', since: 50, summary: 'Choose a colour', selectedOption: 'Blue' };
+		const follow = makeSession('codex', { phase: 'awaiting_answer', pending: question, followUpQuestions: [question],
+			attention: { reason: 'question', since: 50, acknowledged: false, blocking: false } });
+		const state = makeSnapshot({ sessions: [a, b, follow], attentionQueue: [b.id, follow.id], selectedSessionId: a.id });
+		const view = (settings: Record<string, unknown>, id = a.id) => buildSegmentView('answer-dial', normalizeActionSettings('answer-dial', settings),
+			input({ snapshot: { ...state, selectedSessionId: id } }), 2);
+		expect(view({})).toMatchObject({ target: b, column: 2 });
+		state.attentionQueue = [follow.id];
+		expect(view({})).toMatchObject({ target: follow, column: 2 });
+		expect(view({ target: 'slot', targetSlot: 1 })).toMatchObject({ target: a });
+		expect(view({}, b.id)).toMatchObject({ target: b });
+		const selected = input({ snapshot: { ...state, selectedSessionId: follow.id } });
+		expect(buildKeyView('deny', normalizeActionSettings('deny', {}), selected)).toMatchObject({ armed: false });
+		expect(buildKeyView('approve', normalizeActionSettings('approve', { scope: 'session' }), selected)).toMatchObject({ armed: false });
+	});
+
 	it('activity dial gets the newest lines of its target', () => {
 		const entries: ActivityEntry[] = Array.from({ length: 12 }, (_, i) => ({
 			id: i,

@@ -94,6 +94,19 @@ namespace HatBridge
         /// <summary>{alive, name, startedAtFileTime}: name and creation time let callers detect a reused pid.</summary>
         public static object IsAlive(int pid) => ProcessInfo.Facts(pid);
 
+        // ------------------------------------------------------------------ findProcesses
+        /// <summary>
+        /// [{pid, parentPid, name, startedAtFileTime, cwd, commandLine, hasConsole}] for an image file
+        /// name such as "codex.exe". cwd, commandLine and hasConsole are null when the process cannot
+        /// be read (elevated).
+        /// </summary>
+        public static object FindProcesses(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.Length > 260 || name.IndexOfAny(new[] { '\\', '/', ':' }) >= 0)
+                throw new BridgeException(BridgeException.BadRequest, "\"name\" must be an image file name such as \"codex.exe\"");
+            return ProcessInfo.Find(name);
+        }
+
         public static int Pid(Dictionary<string, object> req, string key = "pid")
         {
             double d = Json.Num(req, key, -1);

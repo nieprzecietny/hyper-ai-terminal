@@ -14,8 +14,9 @@ import type {
 	TerminalWindow,
 } from '@hat/protocol';
 import type { Clock } from '../clock';
+import { displayedFollowUp } from '@hat/protocol';
 import type { DisplayEngine } from '../display/engine';
-import { resolveTargetIn } from '../display/views';
+import { answerTarget, resolveTargetIn } from '../display/views';
 import { PressTracker, TALK_HOLD_MS } from '../input/press';
 import { RotationAccumulator } from '../input/rotation';
 import { normalizeActionSettings, toTargetSpec } from '../settings/action';
@@ -63,7 +64,7 @@ export class ActionController {
 	readonly #press: PressTracker;
 	readonly #accumulators = new Map<string, RotationAccumulator>();
 	/** Dials currently held down, and whether they were rotated while held. */
-	readonly #held = new Map<string, { rotated: boolean }>();
+	readonly #held = new Map<string, { rotated: boolean; answerSession?: Session | null }>();
 	/** push-to-talk (hold mode): the start command per instance, so the release stops that session. */
 	readonly #voiceHolds = new Map<string, Promise<string | null>>();
 	/** push-to-talk (hold-enter mode): tells a tap (Enter) from a hold (dictation). */
@@ -154,6 +155,7 @@ export class ActionController {
 			}
 			case 'send-keys': {
 				const s = normalizeActionSettings('send-keys', ref.settings);
+				if (s.operation === 'transcript') return this.#perform(toTargetSpec(s.target), { type: 'toggleTranscript' });
 				if (s.invalid.length > 0) return { ok: false, reason: `invalid key chords: ${s.invalid.join(' ')}` };
 				if (s.keys.length === 0) return { ok: false, reason: 'no keys configured' };
 				return this.#perform(toTargetSpec(s.target), { type: 'sendKeys', keys: s.keys });
@@ -242,7 +244,9 @@ export class ActionController {
 			.perform(target, { type: 'voice', action: 'start' })
 			.then((r) => {
 				this.#report(ref, fromResult(r));
-				return r.ok ? (r.sessionId ?? this.host.hub.resolveTarget(target)?.id ?? null) : null;
+				if (r.ok) return r.sessionId ?? this.host.hub.resolveTarget(target)?.id ?? null;
+				const voice = this.host.hub.getSnapshot().voice;
+				return voice.active && voice.sessionId === r.sessionId ? voice.sessionId : null;
 			})
 			.catch((err: unknown) => {
 				this.#report(ref, { ok: false, reason: describe(err) });
@@ -289,12 +293,20 @@ export class ActionController {
 			case 'terminal-dial':
 				this.#accumulator(ref, 'tab', (delta) => this.#track(cur(), this.#terminalMove(() => this.host.terminal.cycleTab(delta)), false)).add(ticks);
 				return;
-			case 'answer-dial':
+			case 'answer-dial': {
+				const target = this.#target(ref);
+				const session = this.host.hub.resolveTarget(target);
+				if (session && displayedFollowUp(session)) {
+					const direction = pressed ? (ticks > 0 ? 'right' : 'left') : ticks > 0 ? 'down' : 'up';
+					this.#track(ref, this.#perform({ kind: 'session', id: session.id }, { type: 'navigate', direction, count: Math.abs(ticks) }), false);
+					return;
+				}
 				this.#accumulator(ref, pressed ? 'lr' : 'ud', (delta) => {
 					const direction = pressed ? (delta > 0 ? 'right' : 'left') : delta > 0 ? 'down' : 'up';
 					return this.#track(cur(), this.#perform(this.#target(cur()), { type: 'navigate', direction, count: Math.abs(delta) }), false);
 				}).add(ticks);
 				return;
+			}
 			case 'activity-dial':
 				this.#accumulator(ref, pressed ? 'page' : 'line', (delta) => this.#track(cur(), this.#scroll(cur(), delta, pressed), false), {
 					maxStep: 10,
@@ -304,7 +316,8 @@ export class ActionController {
 	}
 
 	dialDown(ref: InstanceRef): void {
-		this.#held.set(ref.id, { rotated: false });
+		const answerSession = ref.actionId === 'answer-dial' ? this.host.hub.resolveTarget(this.#target(ref)) : undefined;
+		this.#held.set(ref.id, { rotated: false, answerSession });
 	}
 
 	/** Push fires on release, and not at all when the dial was rotated while held. */
@@ -312,6 +325,16 @@ export class ActionController {
 		const held = this.#held.get(ref.id);
 		this.#held.delete(ref.id);
 		if (held?.rotated) return;
+		if (held?.answerSession !== undefined) {
+			const start = held.answerSession;
+			const now = this.host.hub.resolveTarget(this.#target(ref));
+			if (start?.id !== now?.id || start?.pending?.since !== now?.pending?.since ||
+				start?.pending?.kind !== now?.pending?.kind || start?.pending?.dialogId !== now?.pending?.dialogId ||
+				displayedFollowUp(start)?.id !== displayedFollowUp(now)?.id) {
+				this.#report(ref, { ok: false, reason: 'the displayed dialog changed during the press' });
+				return;
+			}
+		}
 		this.#track(ref, this.#push(ref));
 	}
 
@@ -352,6 +375,7 @@ export class ActionController {
 			}
 			case 'answer-dial':
 				if (hold) return this.#perform(this.#target(ref), { type: 'cancel' });
+				if (displayedFollowUp(this.host.hub.resolveTarget(this.#target(ref)))) return this.#perform(this.#target(ref), { type: 'openFollowUp' });
 				this.host.engine.feedback(ref.id, 'press');
 				return null;
 			default:
@@ -410,7 +434,10 @@ export class ActionController {
 		const snapshot = this.host.hub.getSnapshot();
 		let target: Session | null = null;
 		const settings = normalizeActionSettings(actionId, rawSettings) as { target?: Parameters<typeof toTargetSpec>[0] };
-		if (settings.target) target = resolveTargetIn(snapshot, toTargetSpec(settings.target));
+		if (settings.target) {
+			const spec = toTargetSpec(settings.target);
+			target = resolveTargetIn(snapshot, actionId === 'answer-dial' ? answerTarget(snapshot, spec) : spec);
+		}
 		return {
 			event: 'hat.status',
 			health: {
@@ -430,7 +457,8 @@ export class ActionController {
 
 	#target(ref: InstanceRef): TargetSpec {
 		const s = normalizeActionSettings(ref.actionId, ref.settings) as { target?: Parameters<typeof toTargetSpec>[0] };
-		return s.target ? toTargetSpec(s.target) : { kind: 'selected' };
+		const spec: TargetSpec = s.target ? toTargetSpec(s.target) : { kind: 'selected' };
+		return ref.actionId === 'answer-dial' ? answerTarget(this.host.hub.getSnapshot(), spec) : spec;
 	}
 
 	async #perform(target: TargetSpec, command: SessionCommand): Promise<Outcome> {

@@ -69,6 +69,7 @@ Debug commands (print JSON):
   scroll [--pid <pid>] --direction up|down --amount line|page|end
   global-keys --phase tap|down|up <chord> [chord...]
   is-alive --pid <pid>
+  find-processes --name <image.exe>   pid, parent, start time, current directory, command line
   pipe-name [--pipe <name>]   version
 
 Test and diagnostic helpers (use only on consoles and windows you started):

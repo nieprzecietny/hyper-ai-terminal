@@ -360,7 +360,7 @@ describe('hub: discovery cadence with fake timers', () => {
 		await vi.advanceTimersByTimeAsync(3 * 11_300);
 		expect(c.gaps().slice(1)).toEqual([11_300, 11_300, 11_300]);
 		c.hub.dispatch(ev('s', 'turn.completed', { at: Date.now() }));
-		// One more run on the already scheduled 10 s timer, then the 30 s cadence.
+		// The already scheduled 10 s timer fires without asking (not due any more), then the 30 s cadence.
 		await vi.advanceTimersByTimeAsync(11_300 + 2 * 31_300);
 		expect(c.gaps().slice(-2)).toEqual([31_300, 31_300]);
 		await c.hub.stop();
@@ -389,5 +389,45 @@ describe('hub: discovery cadence with fake timers', () => {
 		expect(c.hub.getSnapshot().sessions[0]!.discoveredOnly).toBe(true);
 		expect(c.gaps()).toEqual([6_300, 6_300, 6_300, 6_300]);
 		await c.hub.stop();
+	});
+
+	it('asks each adapter at its own pace: one whose new sessions are found by polling alone stays fast', async () => {
+		const calls: Record<string, number[]> = { slow: [], steady: [] };
+		let steadyList: DiscoveredSession[] = [];
+		const make = (id: string, extra: Partial<AgentAdapter> = {}) =>
+			testAdapter({
+				id,
+				discover: async () => {
+					calls[id]!.push(Date.now());
+					return id === 'steady' ? steadyList : [];
+				},
+				...extra,
+			});
+		const hub = createHubInternal({
+			terminal: fakeTerminal(),
+			adapters: [make('slow'), make('steady', { discoverSteadily: true })],
+			noPipe: true,
+			now: () => Date.now(),
+			isPidAlive: () => true,
+			settings: { discoverIntervalMs: 5_000 },
+		});
+		await hub.start();
+		await vi.advanceTimersByTimeAsync(300); // the first pass asks everyone
+		expect([calls['slow']!.length, calls['steady']!.length]).toEqual([1, 1]);
+		// Nothing to watch: the steady one every 5 s, the other every 30 s.
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect([calls['slow']!.length, calls['steady']!.length]).toEqual([3, 13]);
+		expect(calls['steady']!.slice(1).every((t, i) => t - calls['steady']![i]! === 5_000)).toBe(true);
+		expect(calls['slow']!.slice(1).every((t, i) => t - calls['slow']![i]! === 30_000)).toBe(true);
+		// A session of the steady agent that has no event stream does not make the hub ask the other one faster.
+		steadyList = [{ agentSessionId: 'w', pid: 7 }];
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(hub.getSnapshot().sessions).toMatchObject([{ agent: 'steady', discoveredOnly: true, phase: 'idle' }]);
+		expect([calls['slow']!.length, calls['steady']!.length]).toEqual([4, 19]);
+		// A pass asked for by name asks everyone, due or not.
+		await vi.advanceTimersByTimeAsync(1_000);
+		await hub.discoverNow();
+		expect([calls['slow']!.length, calls['steady']!.length]).toEqual([5, 20]);
+		await hub.stop();
 	});
 });

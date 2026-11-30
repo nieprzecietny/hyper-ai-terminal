@@ -2,7 +2,7 @@
  * View fixtures covering every view kind and state, plus whole-deck scenarios.
  * Shared by the tests, the preview script and the browser gallery. All times derive from `T`.
  */
-import type { ActivityEntry, KeyView, SegmentView, Session, StripState, TerminalWindow } from '@hat/protocol';
+import { displayedFollowUp, type ActivityEntry, type KeyView, type SegmentView, type Session, type StripState, type TerminalWindow } from '@hat/protocol';
 
 export interface Case<V> {
 	group: string;
@@ -432,7 +432,7 @@ function deck(
 	const keys: KeyView[] = [
 		...slots.slice(0, 4).map((session, i): KeyView => ({ kind: 'session', slot: i, session, selected: !!session && session.id === selectedId })),
 		{ kind: 'approve', scope: 'once', target, armed: !!awaiting },
-		{ kind: 'deny', target, armed: !!awaiting },
+		{ kind: 'deny', target, armed: !!awaiting && !displayedFollowUp(target) },
 		{ kind: 'interrupt', target: selected, armed: selected?.phase === 'working' },
 		{
 			kind: 'voice',
@@ -459,6 +459,8 @@ function scenarios(T: number, s: Record<string, Session>): Scenario[] {
 	const d = idle('d:d', 'infra');
 	const perm = { ...s.permission!, id: 'd:p' };
 	const q = { ...s.question!, id: 'd:q' };
+	const follow = { kind: 'question' as const, id: 'call-1', summary: 'Which tests should run?', options: ['Unit tests', 'All tests'], selectedOption: 'All tests', since: T };
+	const followSession = { ...q, title: 'api-server', pending: follow, followUpQuestions: [follow, { ...follow, id: 'call-2' }] };
 	const work = { ...s.working!, id: 'd:w' };
 	const tc = { ...s.turnComplete!, id: 'd:t' };
 	const errAck = { ...s.errorAck!, id: 'd:e' };
@@ -466,6 +468,7 @@ function scenarios(T: number, s: Record<string, Session>): Scenario[] {
 		deck('all-idle', 'All idle', [a, b, c, d], a.id, { T, recent: [] }),
 		deck('permission', 'Waiting for permission', [work, perm, c, d], perm.id, { T }),
 		deck('question', 'Question pending', [a, b, q, d], q.id, { T }),
+		deck('follow-up', 'Codex follow-up on the Answer dial', [c, b, followSession, d], followSession.id, { T }),
 		deck('mixed', 'Mixed activity, a finished turn', [work, tc, a, errAck], work.id, { T }),
 		deck('listening', 'Listening to voice', [a, { ...tc, attention: { ...tc.attention!, acknowledged: true } }, c, d], tc.id, { T, voice: 'listening' }),
 		deck('no-sessions', 'No sessions', [null, null, null, null], null, { T, voice: 'idle' }),

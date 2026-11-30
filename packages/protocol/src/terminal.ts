@@ -87,6 +87,8 @@ export interface TerminalController {
 
 	/** Types into the target's console. The terminal does not need focus. */
 	sendInput(target: TerminalTarget, input: TerminalInput[]): Promise<void>;
+	/** Visible console rows, for controls that depend on the target's current UI. Never log the rows. */
+	readScreen?(target: TerminalTarget): Promise<string[]>;
 
 	/** Brings the window and tab that host the target to the foreground. */
 	focus(target: TerminalTarget): Promise<FocusResult>;

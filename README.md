@@ -1,6 +1,6 @@
 # Hyper AI Terminal
 
-A Stream Deck + control surface for Claude Code sessions running in Windows Terminal.
+A Stream Deck + control surface for Claude Code and Codex sessions running in Windows Terminal.
 
 - Every session on a key: what it is doing, for how long, with which tool.
 - Keys and the touch strip animate when a session needs you: a permission prompt, a
@@ -16,12 +16,12 @@ Everything runs locally. Nothing is uploaded anywhere.
 
 *Rendered mock-up of the default layout while one session waits for a permission answer.*
 
-This is an independent project. It is not affiliated with Anthropic or Elgato.
+This is an independent project. It is not affiliated with Anthropic, OpenAI or Elgato.
 
 ## Requirements
 
 - Windows 10 or 11, Windows Terminal, a Stream Deck + with Stream Deck 7.1 or newer
-- Claude Code 2.1 or newer
+- Claude Code 2.1 or newer, or the Codex CLI (built and tested against 0.172.0), or both
 - To build: Node.js 24+, the .NET SDK (the bridge targets .NET Framework 4.8, which Windows already has)
 
 ## Important: run your terminals as a normal user
@@ -80,6 +80,51 @@ Install, Update and Remove buttons. Nothing is installed or updated until you pr
 After a plugin update the block offers Update when the bundled hooks are newer than the
 installed ones.
 
+### Codex
+
+The same panel has a "Codex hooks" block. Install adds one entry per hook event to
+`~/.codex/hooks.json` (hooks you already have there are kept, and a copy of the file as it was
+goes to `~/.codex/hyper-ai-terminal/backups`) and puts the emitter in
+`~/.codex/hyper-ai-terminal/bin`. Remove takes exactly that out again.
+
+One step is yours: **Codex does not run a new or changed hook until you have reviewed it.**
+Start Codex, run `/hooks`, and trust the Hyper AI Terminal entries. Until then Codex skips
+them. The deck can still discover a unique terminal window by its process. Trusting the
+hooks lets it show the conversation's activity and dialogs.
+
+What is different from Claude Code:
+
+- Codex says nothing until its first prompt, so the deck finds a Codex window by its process:
+  it appears within a few seconds of opening, idle and with a dashed ring, and the ring turns
+  solid when the first prompt arrives. What it shows before that is only that the window is
+  open: a Codex that was already working when the plugin started looks idle until its next
+  step.
+- A plain `codex` runs its agent in a shared background process, so the deck finds the
+  session's terminal by the folder Codex was started in. Run one Codex terminal per folder:
+  with two in the same folder the deck cannot tell them apart. They then appear with their
+  first prompt only, and the deck refuses to type into either (the key shows a warning).
+  `codex --no-daemon` has no such limit once a session has reported.
+- Approve presses `y`, Deny and Stop press Esc (Codex then ends the turn), the Mode key
+  switches between Default and Plan mode. "Allow for the session" presses `p`, which Codex
+  offers for some commands only; when the dialog has no such option nothing happens and the
+  key stays lit.
+- After a proposed plan Codex shows its "Implement this plan?" menu without telling anyone,
+  so the deck shows a finished turn. Enter picks "Yes, implement this plan": a tap on Talk in
+  "tap to send" mode sends it, or a Send Keys key set to `enter`. The Answer dial does not,
+  because it only acts while the deck knows a dialog is open.
+- No context window, cost or rate limit data, and no session name: the key shows the folder.
+- **Follow-up questions.** The session key glows violet. The third touch segment shows
+  **FOLLOW-UP**, the session name, the question and its current choice. Tap the segment
+  to open the picker in that terminal. Turn the third dial to highlight an answer on both
+  screens, then press it to submit. Hold and turn to move between queued questions.
+  When the selected session has no dialog, Answer shows the highest-priority waiting
+  dialog from another session, including permission requests.
+  An Answer dial assigned to a fixed slot always controls that slot. For a free-text
+  answer, type in the terminal. If you change the highlighted option with the keyboard,
+  tap Answer to refresh the strip before submitting from the deck.
+- **Talk.** Agent voice controls Codex's voice conversation (F8). For dictation into the
+  prompt, choose Windows voice typing or your dictation tool's hotkey.
+
 Uninstall: `powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1`. It removes the
 hooks folder and the Stream Deck link. Imported profiles stay in Stream Deck until you
 delete them there.
@@ -95,7 +140,10 @@ delete them there.
 ```
 
 Page 2 (swipe the touch strip): Next waiting, New session, Mode, Overview, and three prompt
-keys (`continue`, `/compact`, `/clear`) plus a Transcript key.
+keys (`continue`, `/compact`, `/clear`) plus a Transcript key. Transcript and a press on
+the Activity dial both use the selected agent's shortcut (Claude Code `Ctrl+O`, Codex
+`Ctrl+T`). On a previously imported profile, open the Transcript key's settings and set
+**Send** to **Transcript (agent shortcut)** to enable this behaviour.
 
 | Control | What it does |
 | --- | --- |
@@ -105,7 +153,7 @@ keys (`continue`, `/compact`, `/clear`) plus a Transcript key.
 | Talk | Hold to dictate into the selected session. With the key setting "Hold to talk, tap to send (Enter)", a short press also sends Enter to submit the prompt. |
 | Session dial | Turn: move the selection. Push or touch: focus that terminal. Long touch: jump to the next session that waits. |
 | Tabs dial | Turn: previous/next tab. Push: next terminal window. |
-| Answer dial | Turn: move Up/Down in a dialog (pushed + turn: Left/Right). Push: Enter. Long touch: Esc. |
+| Answer dial | Turn to choose and press to confirm. Tap to open a Codex follow-up. Hold and turn to change questions. In other dialogs, holding and turning moves left or right, and long touch sends Esc. |
 | Activity dial | Turn: scroll. Push: toggle the transcript view. The strip shows what the session is doing. |
 
 What the animations mean:
@@ -130,10 +178,16 @@ animations, whether selecting also focuses the terminal, voice, the new-session 
 
 Three ways, chosen in the plugin settings:
 
-- **Claude Code dictation** (default). Enable it once in Claude Code with `/voice hold` (or
+- **Agent voice** (default). In Claude Code, enable dictation with `/voice hold` (or
   `/voice tap`), then hold the Talk key. The deck presses Claude Code's push-to-talk key
   inside that session, so it works without the terminal being in front. Needs a claude.ai
   sign-in. If you rebind `voice:pushToTalk`, set the same key in the plugin settings.
+  In Codex the key starts and ends a voice conversation. Its call bar shows the microphone
+  meter and offers F9 to mute. The deck checks the bar before changing voice. If a dialog
+  hides the controls, close it and try again. A keyboard stop followed by a deck stop
+  leaves voice off. Choose **Press to start, press to stop** on the Talk key for a
+  hands-free conversation. In either hold mode, release ends the call. The deck
+  attempts to stop a conversation after five minutes.
 - **Windows voice typing**: the deck focuses the session and presses Win+H.
 - **Hotkey**: the deck focuses the session and presses or holds a chord of your choice
   (for third-party dictation tools; modifier-only chords such as `ctrl+win` are allowed).
@@ -146,7 +200,10 @@ Three ways, chosen in the plugin settings:
   `sessions: 2 (working 1, idle 1); with live events: 2; waiting on user: 0; ingest listening, terminal ok`.
 - Stream Deck's own log: `%APPDATA%\Elgato\StreamDeck\logs\StreamDeck.log`.
 - Hooks: `npx tsx packages/hub/src/cli.ts integration status`, and `claude plugin list`
-  should show `hyper-ai-terminal@skills-dir`.
+  should show `hyper-ai-terminal@skills-dir`. For Codex:
+  `npx tsx packages/hub/src/cli.ts integration status --agent codex`, and `/hooks` inside
+  Codex shows whether the entries are trusted. A Codex session that never appears on the deck
+  usually means the hooks are installed but not yet trusted.
 - A key shows a warning triangle: the command could not be applied. The log line says why
   (`no-session`, `wrong-phase`, or the terminal runs elevated).
 - See it move without a real session: the simulator feeds fake sessions to the deck.
@@ -154,14 +211,14 @@ Three ways, chosen in the plugin settings:
 
 ## How it works
 
-Claude Code hooks run a tiny native program (`hat-bridge.exe emit`) that forwards each event
+Claude Code and Codex hooks run a tiny native program (`hat-bridge.exe emit`) that forwards each event
 over a local named pipe to a hub inside the Stream Deck plugin. The hub keeps the state of
 every session. When you press a key, the hub translates it into key presses and a second
 instance of the bridge (`hat-bridge.exe serve`) writes them into that session's console, or
 brings its window and tab forward.
 
 `docs/ARCHITECTURE.md` has the full design, including how to add support for another agent:
-one `AgentAdapter` implementation, nothing else changes.
+one `AgentAdapter` implementation, which is how Codex was added.
 
 ## Development
 
@@ -179,12 +236,12 @@ Live tests that open their own terminal windows run only with `HAT_LIVE=1`.
 Continuous integration (`.github/workflows`): every push and pull request is type-checked,
 tested, built, validated and packed on Windows. Pushing a tag such as `v0.2.0` publishes a
 GitHub release with the packaged `.streamDeckPlugin`. The package carries everything it
-needs: the Claude Code hooks are installed from the plugin's settings panel.
+needs: the Claude Code and Codex hooks are installed from the plugin's settings panel.
 
 | Path | What |
 | --- | --- |
 | `packages/protocol` | The contract: session model, events, adapter, hub, terminal and render interfaces |
-| `packages/hub` | Hub, Claude Code adapter, simulator, hook installer |
+| `packages/hub` | Hub, Claude Code and Codex adapters, simulator, hook installers |
 | `packages/terminal`, `native/bridge` | Terminal control and `hat-bridge.exe` (C#) |
 | `packages/render` | Key and touch strip graphics |
 | `plugin` | The Stream Deck plugin, property inspector, bundled profiles |
@@ -194,8 +251,8 @@ needs: the Claude Code hooks are installed from the plugin's settings panel.
 
 This project was built by AI agents directed by a person, and contributions made the same
 way are welcome: if you build things by talking to Claude Code, Codex or a similar agent,
-come and add to it. A Codex adapter, layouts for other Stream Deck models, more terminals
-and a local voice provider are all open. `CONTRIBUTING.md` has the list and the ground
+come and add to it. Adapters for more agents, layouts for other Stream Deck models, more
+terminals and a local voice provider are all open. `CONTRIBUTING.md` has the list and the ground
 rules; `AGENTS.md` is what your agent should read first.
 
 Po polsku też można: zgłoszenia i pull requesty po polsku są mile widziane.

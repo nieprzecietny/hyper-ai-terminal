@@ -61,6 +61,9 @@ namespace HatBridge
                 case "is-alive":
                     result = Ops.IsAlive(RequirePid(a));
                     break;
+                case "find-processes":
+                    result = Ops.FindProcesses(a.Get("name", ""));
+                    break;
                 case "send-records":
                     {
                         // Raw input records from a JSON file: [{down, vk, scan, ch, state}], for experiments.

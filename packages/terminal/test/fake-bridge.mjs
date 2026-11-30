@@ -44,6 +44,13 @@ rl.on('line', (line) => {
 			return ok(req.pid === 4242
 				? { alive: true, name: 'claude.exe', startedAtFileTime: '134088000000000000' }
 				: { alive: false, name: null, startedAtFileTime: null });
+		case 'findProcesses':
+			if (req.name === 'old-bridge.exe') return ok(true); // a bridge without this operation
+			return ok([
+				{ pid: 500, parentPid: 400, name: 'codex.exe', startedAtFileTime: '134088000000000000', cwd: 'C:\\work\\shop', commandLine: 'codex.exe', hasConsole: true },
+				{ pid: 501, parentPid: 1, name: 'codex.exe', startedAtFileTime: null, cwd: null, commandLine: null, hasConsole: null }, // elevated: unreadable
+				{ pid: 'x', cwd: 'ignored' },
+			]);
 		default: return ok(true);
 	}
 });

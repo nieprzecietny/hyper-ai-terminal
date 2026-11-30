@@ -167,14 +167,18 @@ export class IntegrationManager {
 		return this.reply();
 	}
 
-	/** Startup: read the status of every integration and log one line when action is needed. */
+	/**
+	 * Startup: read the status of every integration and log one line when action is needed.
+	 * `where` says how to reach the plugin settings; the section is named after the agent.
+	 */
 	async checkAtStartup(where: string): Promise<void> {
 		for (const s of this.#states.values()) {
 			if (!s.entry.integration || this.#busy) continue;
 			this.#start(s, 'check', () => {});
 			await this.idle();
-			if (s.status === 'missing') this.logger.warn(`${s.entry.displayName} hooks are not installed, so sessions only appear by polling. To install: ${where}, press Install.`);
-			else if (s.status === 'outdated') this.logger.warn(`${s.entry.displayName} hooks are out of date. To update: ${where}, press Update.`);
+			const section = `${where}, section "${s.entry.displayName} hooks"`;
+			if (s.status === 'missing') this.logger.warn(`${s.entry.displayName} hooks are not installed, so its sessions report little or nothing to the deck. To install: ${section}, press Install.`);
+			else if (s.status === 'outdated') this.logger.warn(`${s.entry.displayName} hooks are out of date. To update: ${section}, press Update.`);
 			else if (s.status === 'unknown') this.logger.warn(`${s.entry.displayName} hooks: state unknown (${s.details.join('; ') || 'no details'}).`);
 			else this.logger.info(`${s.entry.displayName} hooks are installed.`);
 		}

@@ -3,6 +3,7 @@
  * No SDK, no clock, no side effects: everything here is unit tested.
  */
 import {
+	displayedFollowUp,
 	needsAttention,
 	type ActionId,
 	type ActivityEntry,
@@ -66,6 +67,13 @@ export function waitingSessions(snapshot: HubSnapshot): Session[] {
 		if (s && needsAttention(s)) out.push(s);
 	}
 	return out;
+}
+
+/** Keep the selected dialog when possible, otherwise show the highest-priority waiting dialog. */
+export function answerTarget(snapshot: HubSnapshot, spec: TargetSpec): TargetSpec {
+	if (spec.kind !== 'selected' || resolveTargetIn(snapshot, spec)?.pending) return spec;
+	const waiting = waitingSessions(snapshot).find((s) => s.pending && isArmedForDialog(s));
+	return waiting ? { kind: 'session', id: waiting.id } : spec;
 }
 
 export function stripStateOf(snapshot: HubSnapshot): StripState {
@@ -162,11 +170,11 @@ export function buildKeyView(
 		case 'approve': {
 			const s = settings as ActionSettingsMap['approve'];
 			const t = target(s);
-			return { kind: 'approve', scope: s.scope, target: t, armed: isArmedForDialog(t) };
+			return { kind: 'approve', scope: s.scope, target: t, armed: isArmedForDialog(t) && !(s.scope === 'session' && displayedFollowUp(t)) };
 		}
 		case 'deny': {
 			const t = target(settings as ActionSettingsMap['deny']);
-			return { kind: 'deny', target: t, armed: isArmedForDialog(t) };
+			return { kind: 'deny', target: t, armed: isArmedForDialog(t) && !displayedFollowUp(t) };
 		}
 		case 'interrupt': {
 			const t = target(settings as ActionSettingsMap['interrupt']);
@@ -231,7 +239,7 @@ export function buildSegmentView(
 			return { ...base, kind: 'terminal-dial', window: input.terminal.window, windowCount: input.terminal.windowCount };
 		case 'answer-dial': {
 			const s = settings as ActionSettingsMap['answer-dial'];
-			return { ...base, kind: 'answer-dial', target: resolveTargetIn(snapshot, toTargetSpec(s.target)) };
+			return { ...base, kind: 'answer-dial', target: resolveTargetIn(snapshot, answerTarget(snapshot, toTargetSpec(s.target))) };
 		}
 		case 'activity-dial': {
 			const s = settings as ActionSettingsMap['activity-dial'];
