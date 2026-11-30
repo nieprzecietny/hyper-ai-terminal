@@ -267,7 +267,7 @@ Keys (`Controllers: ["Keypad"]`):
 | `approve` | confirm the pending dialog; variant `once` or `session` | lit and pulsing with the tool name when the target waits for permission |
 | `deny` | decline the pending dialog | lit when the target waits |
 | `interrupt` | interrupt the running turn | lit when the target is working |
-| `push-to-talk` | hold (or toggle) to dictate into the target | mic with level animation while listening; invites when the target waits for a prompt |
+| `push-to-talk` | hold (or toggle) to dictate into the target; mode `hold-enter`: a press shorter than 200 ms sends Enter to the prompt instead (`sendText` with no text, so it is refused while a dialog is open), and dictation starts once the press has lasted 200 ms | mic with level animation while listening; invites when the target waits for a prompt |
 | `cycle-mode` | cycle the permission mode | current mode |
 | `send-prompt` | type a configured prompt, optionally submit | label and icon |
 | `send-keys` | send a configured key chord sequence | label and icon |

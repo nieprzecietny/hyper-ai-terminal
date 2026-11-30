@@ -96,6 +96,7 @@ describe('action settings', () => {
 	it('new session and push to talk', () => {
 		expect(normalizeActionSettings('new-session', {})).toEqual({ label: 'New session', command: '', cwd: '', placement: 'default' });
 		expect(normalizeActionSettings('push-to-talk', { mode: 'toggle' }).mode).toBe('toggle');
+		expect(normalizeActionSettings('push-to-talk', { mode: 'hold-enter' }).mode).toBe('hold-enter');
 		expect(normalizeActionSettings('push-to-talk', { mode: 'shout' }).mode).toBe('hold');
 		expect(normalizeActionSettings('approve', { scope: 'session' }).scope).toBe('session');
 	});

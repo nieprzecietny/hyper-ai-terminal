@@ -3,7 +3,7 @@ import type { ActionId } from '@hat/protocol';
 import { ActionController, type InstanceRef } from '../src/actions/controller';
 import { systemClock } from '../src/clock';
 import { DisplayEngine } from '../src/display/engine';
-import { LONG_PRESS_MS } from '../src/input/press';
+import { LONG_PRESS_MS, TALK_HOLD_MS } from '../src/input/press';
 import { normalizeGlobalSettings, type GlobalSettings } from '../src/settings/global';
 import { TerminalWindowTracker } from '../src/terminal-windows';
 import { FakeHub, FakeRenderer, FakeTerminal, makeSession, makeSnapshot, recordingLogger } from './fakes';
@@ -38,7 +38,7 @@ function setup(globalsRaw: Record<string, unknown> = {}) {
 		settings,
 		showAlert: () => void alerts.push(id),
 	});
-	return { a, b, hub, terminal, engine, controller, alerts, ref };
+	return { a, b, hub, terminal, engine, controller, alerts, ref, logger };
 }
 
 describe('action behaviour', () => {
@@ -117,6 +117,71 @@ describe('action behaviour', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(hub.performed).toHaveLength(1);
 		expect(alerts).toEqual(['m']);
+	});
+
+	it('push to talk (hold-enter): a tap sends Enter and starts no dictation', async () => {
+		const { hub, controller, ref } = setup();
+		const r = ref('m', 'push-to-talk', { mode: 'hold-enter' });
+		controller.keyDown(r);
+		await vi.advanceTimersByTimeAsync(TALK_HOLD_MS - 1);
+		expect(hub.performed).toEqual([]); // nothing is typed while it could still be a tap
+		controller.keyUp(r);
+		await vi.advanceTimersByTimeAsync(TALK_HOLD_MS * 2);
+		expect(hub.performed).toEqual([{ target: { kind: 'selected' }, command: { type: 'sendText', text: '', submit: true } }]);
+	});
+
+	it('push to talk (hold-enter): a hold dictates and its release sends no Enter', async () => {
+		const { hub, controller, ref, a, b } = setup();
+		const r = ref('m', 'push-to-talk', { mode: 'hold-enter' });
+		controller.keyDown(r);
+		await vi.advanceTimersByTimeAsync(TALK_HOLD_MS);
+		expect(hub.performed.map((p) => p.command)).toEqual([{ type: 'voice', action: 'start' }]);
+		hub.select(b.id); // selection changes while talking
+		controller.keyUp(r);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(hub.performed.map((p) => p.command)).toEqual([
+			{ type: 'voice', action: 'start' },
+			{ type: 'voice', action: 'stop' },
+		]);
+		expect(hub.performed[1]!.target).toEqual({ kind: 'session', id: a.id });
+	});
+
+	it('push to talk (hold-enter): a refused Enter alerts, and the key mode changing mid-press leaves no timer behind', async () => {
+		const { hub, controller, ref, alerts } = setup();
+		hub.result = () => ({ ok: false, reason: 'wrong-phase' });
+		controller.keyDown(ref('m', 'push-to-talk', { mode: 'hold-enter' }));
+		controller.keyUp(ref('m', 'push-to-talk', { mode: 'hold' })); // settings saved while the key was down
+		await vi.advanceTimersByTimeAsync(TALK_HOLD_MS * 2);
+		expect(hub.performed.map((p) => p.command)).toEqual([{ type: 'sendText', text: '', submit: true }]);
+		expect(alerts).toEqual(['m']);
+	});
+
+	it('push to talk (hold-enter): the log tells a tap from a dictation, with timings and no session text', async () => {
+		const { controller, ref, logger } = setup();
+		const r = ref('m', 'push-to-talk', { mode: 'hold-enter' });
+		controller.keyDown(r);
+		await vi.advanceTimersByTimeAsync(TALK_HOLD_MS + 700);
+		controller.keyUp(r);
+		await vi.advanceTimersByTimeAsync(400);
+		controller.keyDown(r);
+		await vi.advanceTimersByTimeAsync(120);
+		controller.keyUp(r);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(logger.lines.filter((l) => l.startsWith('push-to-talk:'))).toEqual([
+			expect.stringMatching(new RegExp(`^push-to-talk: held ${TALK_HOLD_MS} ms, starting dictation in session \\S+ \\(working\\)$`)),
+			'push-to-talk: ok',
+			`push-to-talk: released after ${TALK_HOLD_MS + 700} ms, stopping dictation`,
+			expect.stringMatching(/^push-to-talk: tap \(120 ms\), sending Enter to session \S+ \(working\), 520 ms after the last dictation ended$/),
+			'push-to-talk: ok',
+		]);
+	});
+
+	it('push to talk (hold-enter): a key that disappears before the hold threshold starts nothing', async () => {
+		const { hub, controller, ref } = setup();
+		controller.keyDown(ref('m', 'push-to-talk', { mode: 'hold-enter' }));
+		controller.forget('m');
+		await vi.advanceTimersByTimeAsync(TALK_HOLD_MS * 2);
+		expect(hub.performed).toEqual([]);
 	});
 
 	it('answer dial: rotation navigates, pressed rotation goes left/right and suppresses Enter', async () => {

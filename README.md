@@ -102,7 +102,7 @@ keys (`continue`, `/compact`, `/clear`) plus a Transcript key.
 | Slot key | Press: select the session and bring its terminal tab to the front. Hold: bring it to the front without selecting. |
 | Approve / Deny | Answer the dialog of the selected session. Lit only while a dialog is open. |
 | Stop | Interrupt the running turn. Lit only while the session is working. |
-| Talk | Hold to dictate into the selected session. |
+| Talk | Hold to dictate into the selected session. With the key setting "Hold to talk, tap to send (Enter)", a short press also sends Enter to submit the prompt. |
 | Session dial | Turn: move the selection. Push or touch: focus that terminal. Long touch: jump to the next session that waits. |
 | Tabs dial | Turn: previous/next tab. Push: next terminal window. |
 | Answer dial | Turn: move Up/Down in a dialog (pushed + turn: Left/Right). Push: Enter. Long touch: Esc. |

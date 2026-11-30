@@ -7,6 +7,13 @@ import type { Clock } from '../clock';
 
 export const LONG_PRESS_MS = 500;
 
+/**
+ * Push to Talk in "hold-enter" mode: a press shorter than this is a tap (Enter), a longer one
+ * dictates. Much shorter than LONG_PRESS_MS because it delays the start of the dictation and
+ * so clips the first word. Taps measured on a real deck lasted 60 to 190 ms.
+ */
+export const TALK_HOLD_MS = 200;
+
 interface Pending {
 	timer: unknown;
 	fired: boolean;
